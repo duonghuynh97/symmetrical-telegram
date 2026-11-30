@@ -45,6 +45,19 @@
     <button id="pauseBtn"></button>
   </section>
 
+  <section class="card emergency">
+    <div>
+      <strong>When the AI answers</strong>
+      <p id="modeText" class="muted small"></p>
+    </div>
+    <select id="modeSel" aria-label="Reception mode">
+      <option value="after_hours">After hours only</option>
+      <option value="overflow">Unanswered calls</option>
+      <option value="full_ai">All calls</option>
+      <option value="off">Off (send to staff)</option>
+    </select>
+  </section>
+
   <section id="pushCard" class="card emergency" hidden>
     <div>
       <strong>Phone notifications</strong>

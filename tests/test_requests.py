@@ -253,3 +253,29 @@ def test_prepare_reuses_recent_check_but_confirm_rechecks_live(env):
     assert offer['status'] == 'awaiting_confirmation' and len(reader.calls) == n      # reused (fast read-back)
     run(t.confirm(offer['token'], True))
     assert len(reader.calls) == n + 1                                                 # live re-check before request
+
+
+def test_retention_purge_keeps_open_work_and_stats(env):
+    import time as _t
+    b, reader = env
+    day = weekday(b)
+    reader.times[('Lily', day)] = ['10:00', '12:00']
+    for tm, ph in (('10:00', '2025550101'), ('12:00', '2025550102')):
+        t = CallTools(b)
+        run(t.confirm(run(t.prepare('builder-gel', 'gigi', day, tm, 'Name ' + tm, ph))['token'], True))
+    old, still_open = b.store.open_requests()
+    b.store.resolve_request(old['fingerprint'], 'entered', 'G1')
+    b.store.callback('m', 'Old Caller', '+12025550111', 'question'); b.store.resolve_callback(1)
+    b.store.callback('m', 'Open Caller', '+12025550112', 'question')
+    with b.store.db() as c:          # make everything look 100 days old
+        c.execute('UPDATE attempts SET created=?', (int(_t.time()) - 100 * 86400,))
+        c.execute('UPDATE callbacks SET created=?', (int(_t.time()) - 100 * 86400,))
+    out = b.store.purge_personal_data(90)
+    assert out['requests'] == 1 and out['callbacks'] == 1
+    with b.store.db() as c:
+        rows = {r['fingerprint']: r for r in c.execute('SELECT * FROM attempts')}
+    assert 'customer_name' not in rows[old['fingerprint']]['result'] and '+1202555' not in rows[old['fingerprint']]['result']
+    assert b.store.open_requests()[0]['details']['customer_name'] == 'Name 12:00'      # open work untouched
+    assert b.store.open_callbacks()[0]['name'] == 'Open Caller'
+    assert b.store.accuracy_report()['entered'] == 1                                   # stats kept
+    assert b.store.purge_personal_data(90)['requests'] == 0                            # idempotent

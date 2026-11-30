@@ -257,6 +257,15 @@ class Store:
             r.pop('caller_hash', None)
         return rows
 
+    def recently_transferred(self, caller_hash, seconds):
+        """Loop guard: was this caller transferred to staff within the last `seconds`?"""
+        with self.db() as c:
+            for r in c.execute('SELECT flags FROM call_log WHERE caller_hash=? AND started>=?',
+                               (caller_hash, int(time.time()) - seconds)):
+                if 'transferred' in json.loads(r['flags']):
+                    return True
+        return False
+
     def cost_since(self, since_epoch):
         with self.db() as c:
             return float(c.execute('SELECT COALESCE(SUM(cost_usd),0) FROM call_log WHERE started>=?', (since_epoch,)).fetchone()[0])
@@ -315,6 +324,29 @@ class Store:
             if email:
                 return c.execute('SELECT COUNT(*) FROM push_subs WHERE email=?', (email,)).fetchone()[0]
             return c.execute('SELECT COUNT(*) FROM push_subs').fetchone()[0]
+
+    # ---- privacy: data retention ----
+    def purge_personal_data(self, days):
+        """Erase customer names/phone numbers older than `days` from HANDLED records; keep anonymous stats.
+        Open requests, open callbacks and uncertain bookings are never touched (staff still need them)."""
+        cutoff = int(time.time()) - int(days) * 86400
+        out = {'requests': 0, 'callbacks': 0, 'calls': 0}
+        with self.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            for r in c.execute("SELECT fingerprint,result FROM attempts WHERE created<? AND status IN "
+                               "('entered','declined','confirmed')", (cutoff,)).fetchall():
+                d = json.loads(r['result'] or '{}')
+                if any(k in d for k in ('customer_name', 'phone')):
+                    for k in ('customer_name', 'phone'):
+                        d.pop(k, None)
+                    c.execute('UPDATE attempts SET result=? WHERE fingerprint=?', (json.dumps(d), r['fingerprint']))
+                    out['requests'] += 1
+            out['callbacks'] = c.execute("UPDATE callbacks SET name='[removed]', phone='[removed]' "
+                                         "WHERE resolved=1 AND created<? AND phone!='[removed]'", (cutoff,)).rowcount
+            out['calls'] = c.execute('UPDATE call_log SET caller_hash=NULL WHERE started<? AND caller_hash IS NOT NULL',
+                                     (cutoff,)).rowcount
+            c.execute('DELETE FROM audit WHERE at<?', (int(time.time()) - 365 * 86400,))
+        return out
 
     def open_callbacks(self):
         return self.pending_callbacks()

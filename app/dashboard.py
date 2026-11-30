@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from app.routing import DEFAULT_MODE, MODES, salon_open, transfer_target
 from app.usage import limits as _limits
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -141,7 +142,18 @@ def build_router(get_booking) -> APIRouter:
             "today": st.call_stats_since(b.day_start_epoch()),
             "limits": dict(zip(("alert_usd", "hard_limit_usd"), _limits())),
             "alerts": st.open_alerts()[:20],
+            "reception_mode": st.get_setting("reception_mode", DEFAULT_MODE),
+            "salon_open_now": salon_open(b),
+            "transfer_configured": bool(transfer_target(b.s)),
         }
+
+    @r.post("/api/reception-mode", dependencies=[Depends(csrf)])
+    async def set_mode(request: Request, user=Depends(owner)):
+        mode = (await request.json()).get("mode")
+        if mode not in MODES:
+            raise HTTPException(400, "Unknown mode")
+        store().set_setting("reception_mode", mode, actor=user["email"])
+        return {"reception_mode": mode}
 
     @r.get("/api/calls")
     async def calls(user=Depends(current_user)):

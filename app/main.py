@@ -20,6 +20,17 @@ def caller_hash(booking,data):
     return None
 
 
+async def daily_housekeeping(booking):
+    """Once a day: erase old customer details (RETENTION_DAYS, default 90)."""
+    import os
+    while True:
+        try:
+            booking.store.purge_personal_data(int(os.getenv('RETENTION_DAYS','90')))
+        except Exception:
+            booking.alert('ai','Daily privacy clean-up failed. Check the server.',dedupe='purge-'+booking.now().strftime('%Y-%m-%d'))
+        await asyncio.sleep(24*3600)
+
+
 def create_app(settings=None):
     @asynccontextmanager
     async def lifespan(app):
@@ -27,7 +38,9 @@ def create_app(settings=None):
         app.state.booking=BookingService(app.state.settings)
         app.state.booking.notifier=Notifier(app.state.booking.store)
         app.state.tasks=set()
+        housekeeping=asyncio.create_task(daily_housekeeping(app.state.booking))
         yield
+        housekeeping.cancel()
         for task in app.state.tasks: task.cancel()
         await asyncio.gather(*app.state.tasks,return_exceptions=True)
         reader=getattr(app.state.booking.backend,'reader',None)

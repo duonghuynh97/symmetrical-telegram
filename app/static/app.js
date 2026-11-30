@@ -44,6 +44,11 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
   document.querySelectorAll('.tab').forEach((t) => { t.hidden = t.id !== 'tab-' + b.dataset.tab; });
 }));
 
+$('modeSel').addEventListener('change', async (e) => {
+  try { await api('/api/reception-mode', { method: 'POST', body: { mode: e.target.value } }); refresh(); }
+  catch (err) { alert(err.message); refresh(); }
+});
+
 $('pauseBtn').addEventListener('click', async () => {
   const pausing = $('pauseBtn').dataset.paused !== 'true';
   const msg = pausing ? 'Pause AI bookings now? Callers will be offered a callback instead.' : 'Turn AI bookings back on?';
@@ -70,6 +75,10 @@ async function refresh() {
     $('tCost').textContent = '$' + t.cost_usd.toFixed(2);
     $('tCostLbl').textContent = 'AI cost today (limit $' + o.limits.hard_limit_usd + ')';
     renderAlerts(o.alerts);
+    $('modeSel').value = o.reception_mode;
+    $('modeSel').disabled = !(me && me.role === 'owner');
+    $('modeText').textContent = (o.salon_open_now ? 'Salon is open now. ' : 'Salon is closed now. ') +
+      (o.transfer_configured ? '' : 'No staff transfer number set: the AI answers every call.');
     renderRequests(await api('/api/requests'));
     renderCalls(await api('/api/calls'));
     renderCallbacks(await api('/api/callbacks'));

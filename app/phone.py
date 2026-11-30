@@ -12,6 +12,7 @@ import httpx
 from websockets.asyncio.client import connect
 from app.service import CallTools
 from app.usage import response_cost,transcription_cost,limits
+from app.routing import decide,staff_session_config,transfer_target,LOOP_WINDOW
 
 log=logging.getLogger(__name__)
 
@@ -163,6 +164,9 @@ async def accept_and_serve(service,call_id,caller_hash=None):
         try: await post_call(s,call_id,'reject',{'status_code':486})
         except Exception: pass
         return
+    route=decide(service,caller_hash)
+    if route['route']=='staff':
+        return await transfer_on_arrival(service,call_id,caller_hash)
     try:
         r=await post_call(s,call_id,'accept',session_config(s))
         if r.status_code!=200:
@@ -171,7 +175,7 @@ async def accept_and_serve(service,call_id,caller_hash=None):
             return
         accepted=True
         service.store.call_started(call_id,s.salon_id,caller_hash)
-        await serve_sideband(service,call_id)
+        await serve_sideband(service,call_id,caller_hash)
     except Exception as e:
         log.warning('Call handler failed (%s)',type(e).__name__)
         service.alert('ai','A call ended because of a technical error.',dedupe='handler-'+service.now().strftime('%Y-%m-%d-%H'),title='AI receptionist problem')
@@ -181,7 +185,40 @@ async def accept_and_serve(service,call_id,caller_hash=None):
     finally:
         if accepted: service.store.call_ended(call_id)
 
-async def serve_sideband(service,call_id):
+async def transfer_on_arrival(service,call_id,caller_hash):
+    """Reception mode says staff should take this call: short hold message, then transfer (SIP REFER).
+    If anything fails, the call is handed to the normal AI receptionist instead of being dropped."""
+    s=service.s
+    r=await post_call(s,call_id,'accept',staff_session_config(s,s.model))
+    if r.status_code!=200:
+        service.alert('ai','A call could not be answered for transfer (OpenAI accept failed).',dedupe='accept-'+service.now().strftime('%Y-%m-%d-%H'),title='AI receptionist problem')
+        return
+    service.store.call_started(call_id,s.salon_id,caller_hash)
+    try:
+        async with connect(f'wss://api.openai.com/v1/realtime?call_id={quote(call_id,safe="")}',
+                           additional_headers={'Authorization':f'Bearer {s.api_key}'},open_timeout=10,max_size=2**22) as ws:
+            await ws.send(json.dumps({'type':'response.create'}))
+            async for raw in ws:                      # wait for the hold message to finish
+                ev=json.loads(raw)
+                if ev.get('type')=='response.done':
+                    service.store.call_add_cost(call_id,response_cost(s.model,ev.get('response',{}).get('usage')))
+                    break
+            rr=await post_call(s,call_id,'refer',{'target_uri':'tel:'+transfer_target(s)})
+            if rr.status_code==200:
+                service.store.call_note(call_id,tool='routing',flag='transferred')
+                return
+            service.store.call_note(call_id,tool='routing',flag='transfer_failed')
+    except Exception as e:
+        log.warning('Transfer on arrival failed (%s)',type(e).__name__)
+        service.store.call_note(call_id,tool='routing',flag='transfer_failed')
+    finally:
+        service.store.call_ended(call_id)
+    service.alert('transfer','A call could not be transferred to staff. Check the transfer number and carrier.',
+                  dedupe='transfer-'+service.now().strftime('%Y-%m-%d-%H'),title='Transfer problem')
+    try: await post_call(s,call_id,'hangup')
+    except Exception: pass
+
+async def serve_sideband(service,call_id,caller_hash=None):
     s=service.s; state=CallTools(service); gate=TurnGate(); seen=set(); response_turn={}; queue=asyncio.Queue(maxsize=128)
     url=f'wss://api.openai.com/v1/realtime?call_id={quote(call_id,safe="")}'
     async with connect(url,additional_headers={'Authorization':f'Bearer {s.api_key}'},open_timeout=10,max_size=2**22) as ws:
@@ -220,6 +257,8 @@ async def serve_sideband(service,call_id):
                     elif name=='transfer_to_staff':
                         if not isinstance(args,dict) or args or not re.fullmatch(r'\+1\d{10}',s.transfer_number):
                             result={'status':'not_ready','message':'Offer a callback instead.'}
+                        elif caller_hash and service.store.recently_transferred(caller_hash,LOOP_WINDOW):
+                            result={'status':'not_ready','message':'Staff could not take this call just now. Offer a callback instead.'}
                         else:
                             try:
                                 r=await post_call(s,call_id,'refer',{'target_uri':'tel:'+s.transfer_number})

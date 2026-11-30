@@ -6,6 +6,7 @@ from app.store import Store
 def main():
     p=argparse.ArgumentParser(); sub=p.add_subparsers(dest='action',required=True)
     sub.add_parser('callbacks'); sub.add_parser('unknown'); sub.add_parser('requests'); sub.add_parser('accuracy')
+    pg=sub.add_parser('purge'); pg.add_argument('--days',type=int,default=None)
     u=sub.add_parser('create-user'); u.add_argument('email'); u.add_argument('--role',choices=['owner','staff'],default='staff')
     q=sub.add_parser('resolve-request'); q.add_argument('fingerprint')
     qg=q.add_mutually_exclusive_group(required=True); qg.add_argument('--entered-in-galaxy',action='store_true'); qg.add_argument('--declined',action='store_true')
@@ -14,7 +15,11 @@ def main():
     a=sub.add_parser('resolve-attempt'); a.add_argument('fingerprint'); a.add_argument('--verified-in-galaxy',action='store_true',required=True)
     g=a.add_mutually_exclusive_group(required=True);g.add_argument('--reference');g.add_argument('--no-booking-found',action='store_true')
     args=p.parse_args(); s=Settings.load(); db=Store(s.data_dir/'reception.sqlite3')
-    if args.action=='create-user':
+    if args.action=='purge':
+        import os
+        days=args.days or int(os.getenv('RETENTION_DAYS','90'))
+        print(json.dumps({'retention_days':days,**db.purge_personal_data(days)}))
+    elif args.action=='create-user':
         import getpass
         pw=getpass.getpass('New password (min 10 characters): ')
         if pw!=getpass.getpass('Repeat password: '): raise SystemExit('Passwords do not match')
