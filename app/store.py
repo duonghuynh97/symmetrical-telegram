@@ -325,6 +325,27 @@ class Store:
                 return c.execute('SELECT COUNT(*) FROM push_subs WHERE email=?', (email,)).fetchone()[0]
             return c.execute('SELECT COUNT(*) FROM push_subs').fetchone()[0]
 
+    # ---- backups ----
+    def backup(self, folder, keep=14):
+        """Consistent copy of the live database (SQLite online backup), newest `keep` copies retained."""
+        import sqlite3 as _sq
+        folder = Path(folder); folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        dest = folder / time.strftime('reception-%Y%m%d-%H%M%S.sqlite3')
+        src = _sq.connect(self.path); dst = _sq.connect(dest)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close(); src.close()
+        os.chmod(dest, 0o600)
+        for old in sorted(folder.glob('reception-*.sqlite3'))[:-keep]:
+            old.unlink()
+        return dest
+
+    def ready(self):
+        with self.db() as c:
+            c.execute('SELECT 1').fetchone()
+        return True
+
     # ---- privacy: data retention ----
     def purge_personal_data(self, days):
         """Erase customer names/phone numbers older than `days` from HANDLED records; keep anonymous stats.

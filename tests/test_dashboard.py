@@ -165,3 +165,17 @@ def test_push_endpoints(client):
     for path in ('/dashboard/sw.js', '/dashboard/manifest.webmanifest', '/dashboard/icon-192.png'):
         assert c.get(path).status_code == 200, path
     assert c.get('/dashboard/icon-999.png').status_code == 404
+
+
+def test_readyz_and_backup(client, tmp_path):
+    import sqlite3
+    c, b, _ = client
+    r = c.get('/readyz').json()
+    assert r['status'] == 'ready' and r['booking_mode'] == 'galaxy_request'
+    b.store.callback('m', 'X', '+12025550111', 'q')
+    for _ in range(3):
+        dest = b.store.backup(tmp_path / 'bk', keep=2)
+    assert len(list((tmp_path / 'bk').glob('*.sqlite3'))) <= 2
+    with sqlite3.connect(dest) as con:
+        assert con.execute('SELECT COUNT(*) FROM callbacks').fetchone()[0] == 1
+    assert oct(dest.stat().st_mode)[-3:] == '600'

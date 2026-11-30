@@ -28,6 +28,10 @@ async def daily_housekeeping(booking):
             booking.store.purge_personal_data(int(os.getenv('RETENTION_DAYS','90')))
         except Exception:
             booking.alert('ai','Daily privacy clean-up failed. Check the server.',dedupe='purge-'+booking.now().strftime('%Y-%m-%d'))
+        try:
+            booking.store.backup(booking.store.path.parent/'backups',keep=int(os.getenv('BACKUP_KEEP','14')))
+        except Exception:
+            booking.alert('ai','Nightly database backup failed. Check the server disk.',dedupe='backup-'+booking.now().strftime('%Y-%m-%d'))
         await asyncio.sleep(24*3600)
 
 
@@ -61,6 +65,16 @@ def create_app(settings=None):
     app.include_router(build_router(lambda: app.state.booking))
     @app.get('/healthz')
     async def health(): return {'status':'ok'}
+
+    @app.get('/readyz')
+    async def ready():
+        """Internal readiness: database reachable. Does not contact Galaxy or OpenAI. Not exposed by Caddy."""
+        try:
+            app.state.booking.store.ready()
+        except Exception:
+            raise HTTPException(503,'database unavailable')
+        b=app.state.booking
+        return {'status':'ready','booking_mode':b.s.backend,'phone_enabled':b.s.phone,'bookings_paused':b.paused}
 
     @app.post('/webhooks/openai')
     async def webhook(req:Request):

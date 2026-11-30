@@ -1,0 +1,20 @@
+# Caddy obtains and renews the HTTPS certificate for {$DOMAIN} automatically.
+{$DOMAIN} {
+	encode gzip
+	# Phone webhook bodies are small; refuse anything large.
+	request_body {
+		max_size 256KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# Only the dashboard, its API, the OpenAI webhook and health checks are public.
+	@public path /dashboard /dashboard/* /api/* /webhooks/openai /healthz
+	handle @public {
+		reverse_proxy app:8000
+	}
+	handle {
+		redir * /dashboard
+	}
+}

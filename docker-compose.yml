@@ -1,0 +1,35 @@
+# Production stack: the receptionist app + Caddy (automatic HTTPS certificates).
+# Usage on the server:  docker compose up -d --build
+# Requires a .env file next to this one (copy .env.example) with DOMAIN set to your web address.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      DASHBOARD_SECURE_COOKIES: "true"
+    volumes:
+      - app-data:/app/data            # database, backups, VAPID keys: persistent
+      - ./config:/app/config:ro       # salon configuration (read-only)
+    restart: unless-stopped
+    expose: ["8000"]                  # reachable only through Caddy, never directly
+    shm_size: "512mb"                 # Chromium needs shared memory
+    deploy:
+      resources:
+        limits: { memory: 3g }
+
+  caddy:
+    image: caddy:2
+    env_file: .env
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  caddy-data:
+  caddy-config:
