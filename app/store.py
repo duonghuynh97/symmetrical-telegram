@@ -23,6 +23,12 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, salon TEXT NOT NULL,
                     name TEXT NOT NULL, phone TEXT NOT NULL, reason TEXT NOT NULL,
                     created INTEGER NOT NULL, resolved INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS users(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff', created INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+                    actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
                 CREATE TABLE IF NOT EXISTS demo_bookings(
                     id TEXT PRIMARY KEY, salon TEXT, technician TEXT, day TEXT,
                     start INTEGER, end INTEGER);
@@ -136,6 +142,67 @@ class Store:
             else:
                 c.execute('DELETE FROM attempts WHERE fingerprint=?',(fingerprint,))
             return True
+
+    # ---- staff accounts (scrypt password hashes) ----
+    @staticmethod
+    def hash_password(password, salt=None):
+        import hashlib, secrets as _s
+        if not isinstance(password, str) or len(password) < 10:
+            raise ValueError('Password must be at least 10 characters')
+        salt = salt or _s.token_bytes(16)
+        h = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+        return 'scrypt$' + salt.hex() + '$' + h.hex()
+
+    @staticmethod
+    def check_password(password, stored):
+        import hmac as _h
+        try:
+            _, salt, h = stored.split('$')
+            return _h.compare_digest(Store.hash_password(password, bytes.fromhex(salt)).split('$')[2], h)
+        except (ValueError, AttributeError):
+            return False
+
+    def create_user(self, email, password, role='staff'):
+        if role not in ('owner', 'staff'):
+            raise ValueError('role must be owner or staff')
+        with self.db() as c:
+            c.execute('INSERT INTO users(email,password_hash,role,created) VALUES (?,?,?,?)',
+                      (email.strip().lower(), self.hash_password(password), role, int(time.time())))
+
+    def authenticate(self, email, password):
+        with self.db() as c:
+            row = c.execute('SELECT * FROM users WHERE email=?', ((email or '').strip().lower(),)).fetchone()
+        if row and self.check_password(password, row['password_hash']):
+            return {'email': row['email'], 'role': row['role']}
+        Store.check_password(password or 'x' * 10, 'scrypt$' + '00' * 16 + '$' + '00' * 32)  # similar timing
+        return None
+
+    def user_count(self):
+        with self.db() as c:
+            return c.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+
+    # ---- runtime settings (emergency switch) and audit trail ----
+    def get_setting(self, key, default=None):
+        with self.db() as c:
+            row = c.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+        return json.loads(row['value']) if row else default
+
+    def set_setting(self, key, value, actor='system'):
+        with self.db() as c:
+            c.execute('INSERT INTO settings(key,value,updated) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated',
+                      (key, json.dumps(value), int(time.time())))
+            c.execute('INSERT INTO audit(at,actor,action,detail) VALUES (?,?,?,?)', (int(time.time()), actor, 'set:' + key, json.dumps(value)))
+
+    def audit(self, actor, action, detail=None):
+        with self.db() as c:
+            c.execute('INSERT INTO audit(at,actor,action,detail) VALUES (?,?,?,?)', (int(time.time()), actor, action, json.dumps(detail)))
+
+    def recent_audit(self, limit=50):
+        with self.db() as c:
+            return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT ?', (limit,))]
+
+    def open_callbacks(self):
+        return self.pending_callbacks()
 
     def callback(self, salon, name, phone, reason):
         with self.db() as c:

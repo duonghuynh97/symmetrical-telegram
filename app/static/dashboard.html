@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salon Receptionist</title>
+<link rel="stylesheet" href="/dashboard/static/app.css">
+</head>
+<body>
+<div id="login" class="card narrow" hidden>
+  <h1>Salon Receptionist</h1>
+  <p class="muted">Staff sign in</p>
+  <form id="loginForm">
+    <label>Email <input id="email" type="email" autocomplete="username" required></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div>
+      <strong id="salonName">Salon</strong>
+      <span id="status" class="pill"></span>
+    </div>
+    <div class="right">
+      <span id="who" class="muted small"></span>
+      <button id="logout" class="link">Sign out</button>
+    </div>
+  </header>
+
+  <section class="card emergency">
+    <div>
+      <strong>AI bookings</strong>
+      <p id="pauseText" class="muted small"></p>
+    </div>
+    <button id="pauseBtn"></button>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><span id="nReq">0</span><small>Booking requests</small></div>
+    <div class="stat"><span id="nCb">0</span><small>Callbacks</small></div>
+    <div class="stat warn"><span id="nUnk">0</span><small>Uncertain</small></div>
+    <div class="stat"><span id="acc">–</span><small>Online times correct</small></div>
+  </section>
+
+  <nav class="tabs">
+    <button data-tab="requests" class="active">Requests</button>
+    <button data-tab="callbacks">Callbacks</button>
+    <button data-tab="uncertain">Uncertain</button>
+  </nav>
+
+  <section id="tab-requests" class="tab">
+    <p class="muted small">Enter each request in Galaxy POS, call or text the customer to confirm, then mark it here.</p>
+    <div id="requests"></div>
+  </section>
+  <section id="tab-callbacks" class="tab" hidden><div id="callbacks"></div></section>
+  <section id="tab-uncertain" class="tab" hidden>
+    <p class="muted small">The system could not tell if these reached Galaxy. Check Galaxy POS before resolving. Never re-book blindly.</p>
+    <div id="uncertain"></div>
+  </section>
+</div>
+<script src="/dashboard/static/app.js"></script>
+</body>
+</html>

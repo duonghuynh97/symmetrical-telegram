@@ -49,7 +49,8 @@ In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pi
 - `app/browser.py` generic Playwright adapter (NOT yet mapped to real Galaxy)
 - `app/galaxy_inspect.py` read-only site inspector (never types, refuses final-action clicks, blocks unknown POSTs)
 - `app/galaxy.py` READ-ONLY reader for the real Galaxy site (map: `docs/GALAXY_UI_MAP.md`). Never use "Any Technician".
-- `app/store.py` SQLite: attempts (idempotency), calls, callbacks
+- `app/store.py` SQLite: attempts (idempotency + booking requests), calls, callbacks, users, settings (pause switch), audit
+- `app/dashboard.py` + `app/static/` staff/owner dashboard at `/dashboard`
 - `app/backends.py` demo calendar + callback-only backend
 
 ## Environment notes

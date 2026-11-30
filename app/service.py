@@ -56,10 +56,15 @@ class BookingService:
         return self.s.backend=='galaxy_request'
 
     @property
+    def paused(self):
+        """Emergency switch set from the dashboard: no bookings or requests are taken while paused."""
+        return bool(self.store.get_setting('bookings_paused',False))
+
+    @property
     def can_finalize(self):
         """True when a confirmed caller 'yes' may produce a booking (demo), a live Galaxy booking (live browser),
-        or a staff booking REQUEST (galaxy_request mode)."""
-        return self.s.backend in ('demo','galaxy_request') or self.s.live
+        or a staff booking REQUEST (galaxy_request mode), and the emergency switch is off."""
+        return (self.s.backend in ('demo','galaxy_request') or self.s.live) and not self.paused
 
     def slot_key(self,tech,day): return f"{self.s.salon_id}|{tech}|{day}"
 

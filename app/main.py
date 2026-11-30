@@ -6,6 +6,7 @@ from fastapi import FastAPI,Request,HTTPException
 from app.config import Settings
 from app.service import BookingService
 from app.phone import verify_webhook,accept_and_serve
+from app.dashboard import build_router
 
 
 def create_app(settings=None):
@@ -22,6 +23,17 @@ def create_app(settings=None):
             await reader.close()
 
     app=FastAPI(title='Salon Receptionist',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+
+    @app.middleware('http')
+    async def security_headers(request,call_next):
+        resp=await call_next(request)
+        resp.headers['Content-Security-Policy']="default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        resp.headers['X-Content-Type-Options']='nosniff'
+        resp.headers['Referrer-Policy']='no-referrer'
+        resp.headers['Cache-Control']='no-store'
+        return resp
+
+    app.include_router(build_router(lambda: app.state.booking))
     @app.get('/healthz')
     async def health(): return {'status':'ok'}
 

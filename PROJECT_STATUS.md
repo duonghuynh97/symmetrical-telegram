@@ -29,13 +29,13 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
 | OpenAI Realtime voice over SIP | Code **checked against current official docs** (2026-11-30): endpoints, events, model gpt-realtime-2.1, voice marin, gpt-transcribe + keywords/languages, noise reduction. **Never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
-| Owner dashboard | Not built | — |
+| **Staff/owner dashboard** (`/dashboard`): secure login, booking requests (Entered / Not booked + reason), callbacks, uncertain bookings (owner), **emergency pause switch** (instant, no restart), accuracy %, audit log | **Working (MVP)** | Simulated API tests (9) + browser screenshot with sample data |
 | Staff notifications / alerts | Not built (CLI only) | — |
 | Multi-salon in one app | Not built (starter = one salon per instance) | — |
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **55 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **64 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
 ## Key findings (Galaxy, 2026-11-30)
@@ -99,3 +99,6 @@ The starter's browser test, previously blocked by browser policy on the original
 - 2026-11-30: Verified OpenAI Realtime SIP docs (developers.openai.com, .md pages via curl). Starter's call flow matches.
   Added transcription keywords/languages, near-field noise reduction, broader clear-yes check (EN/ES/VI), find_openings in
   prompt. Verified prices → docs/COSTS.md + tools/cost_model.py. Phone (Twilio/Telnyx) ~\$7/month at 20 calls/day.
+- 2026-11-30: Dashboard MVP (FastAPI + vanilla JS, mobile-first), users with scrypt hashes (`python -m app.admin create-user`),
+  signed SameSite=Strict cookies, CSRF header, login rate limit, CSP. Emergency pause stored in DB (staff pause, owner resumes). +9 tests → 64.
+  Next: call log + usage/cost tracking, staff alerts (push/SMS/email) for new requests, call routing modes, deployment.
