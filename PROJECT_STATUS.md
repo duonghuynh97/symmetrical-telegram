@@ -27,7 +27,7 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Real Magic Nails config `config/salons.magicnails.json` (91 services from Galaxy, 66 AI-bookable, all 6 technicians do all services, hours Mon–Sat 10–8 / Sun 11–5) | **Verified by owner** | Loads with request mode |
 | Speed: shared browser + 6 parallel checks + read-back reuse | 6 technicians in 6.3–7.0 s; read-back instant; final re-check 5.0 s | Live, read-only |
 | Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
-| OpenAI Realtime voice over SIP | Code exists, **never connected** | Not tested live |
+| OpenAI Realtime voice over SIP | Code **checked against current official docs** (2026-11-30): endpoints, events, model gpt-realtime-2.1, voice marin, gpt-transcribe + keywords/languages, noise reduction. **Never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
 | Owner dashboard | Not built | — |
 | Staff notifications / alerts | Not built (CLI only) | — |
@@ -35,7 +35,7 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **53 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **55 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
 ## Key findings (Galaxy, 2026-11-30)
@@ -96,3 +96,6 @@ The starter's browser test, previously blocked by browser policy on the original
   6 parallel checks + read-back reuse (live: 6 techs 6.3–7.0 s). +4 tests → 53 pass.
 - 2026-11-30 (late night): GitHub connected; all commits pushed. Owner confirmed hours; config verified. No Galaxy web portal (app only).
   Note: Galaxy's last online start is ~5:45 PM though the salon closes at 8 PM. The AI only offers Galaxy's times.
+- 2026-11-30: Verified OpenAI Realtime SIP docs (developers.openai.com, .md pages via curl). Starter's call flow matches.
+  Added transcription keywords/languages, near-field noise reduction, broader clear-yes check (EN/ES/VI), find_openings in
+  prompt. Verified prices → docs/COSTS.md + tools/cost_model.py. Phone (Twilio/Telnyx) ~\$7/month at 20 calls/day.

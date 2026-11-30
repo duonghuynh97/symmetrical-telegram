@@ -108,3 +108,23 @@ def test_phone_config(svc):
     config=session_config(svc.s)
     assert config['type']=='realtime' and config['audio']['output']['voice']
     assert 'confirm_booking' in [t['name'] for t in config['tools']]
+
+
+def test_clear_yes_accepts_natural_assent_only():
+    from app.phone import clear_yes
+    for t in ["Yes.", "yeah that's right", "Yep!", "Correct", "okay", "Sí, claro", "sí por favor", "está bien",
+              "Dạ được", "Vâng ạ", "đúng rồi", "dạ đúng rồi ạ", "Yes please, thank you", "Sure, book it"]:
+        assert clear_yes(t), t
+    for t in ["Yes, but change it.", "no", "No, that's wrong", "yes at 3 instead", "wait", "hmm", "Thank you",
+              "sí pero a las tres", "không", "Không đúng", "maybe", "I think so", "", None, "okay what about Tuesday",
+              "yes " * 12]:
+        assert not clear_yes(t), t
+
+
+def test_session_config_matches_verified_docs(svc):
+    c = session_config(svc.s)
+    tr = c['audio']['input']['transcription']
+    assert tr['model'] == 'gpt-transcribe' and tr['languages'] == ['en', 'es', 'vi']
+    assert 'Gigi' in tr['keywords'] and len(tr['keywords']) <= 60
+    assert c['audio']['input']['noise_reduction'] == {'type': 'near_field'}
+    assert 'find_openings' in [t['name'] for t in c['tools']]

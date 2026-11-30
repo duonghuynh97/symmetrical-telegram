@@ -59,6 +59,6 @@ In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pi
   and the HTTPS_PROXY (the reader/inspector pass it automatically).
 - Galaxy `/online-appt/validate-booking` (step 2→3) is a conflict check (one owner-approved test). Keep it blocked in the reader.
 - Galaxy step 3 has a Google CAPTCHA (`googleCaptcha`). NEVER tick, solve or bypass it. Booking path awaits owner decision.
-- OpenAI API details in `app/phone.py` (endpoints, event names, model `gpt-realtime-2.1`, voice `marin`)
-  are UNVERIFIED against live docs until that access exists.
+- OpenAI details in `app/phone.py` were checked against official docs on 2026-11-30 (Realtime API, not the separate
+  GPT-Live API). Docs: append `.md` to developers.openai.com URLs and fetch with curl. Re-check before go-live.
 - Keep one uvicorn worker while state is in SQLite + in-process locks.
