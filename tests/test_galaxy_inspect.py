@@ -106,3 +106,13 @@ def test_unknown_write_requests_are_blocked(site, tmp_path):
         [{'click_role': 'button', 'name': 'Continue'}, {'wait_ms': 800}]))
     assert state['posts'] == 0
     assert [(w['path'], w['blocked']) for w in r['non_get_requests']] == [('/online-appt/validate-booking', True)]
+
+
+def test_allow_once_passes_exactly_one_request(site, tmp_path):
+    """Owner-approved path passes once; a second identical request is blocked."""
+    url, state = site
+    ins = Inspector(url, tmp_path, executable=exe(), allow_local=True, allow_once=('/online-appt/validate-booking',))
+    r = asyncio.run(ins.run([{'click_role': 'button', 'name': 'Continue'}, {'wait_ms': 600},
+                             {'click_role': 'button', 'name': 'Continue'}, {'wait_ms': 600}]))
+    assert state['posts'] == 1
+    assert [w['blocked'] for w in r['non_get_requests']] == [False, True]

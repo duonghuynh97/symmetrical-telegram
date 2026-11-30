@@ -19,7 +19,8 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Read-only Galaxy inspector (`app/galaxy_inspect.py`), blocks unknown data-changing requests | Working | Local fixture + used on real site |
 | **Real Galaxy availability reader** (`app/galaxy.py`, `app/galaxy_probe.py`) | **Working, read-only** | **Live, read-only** (34 checks) + local replica tests |
 | Galaxy map (`docs/GALAXY_UI_MAP.md`), real menu (`config/galaxy_menu_magicnails.json`, 91 services) | Done for steps 1–2 | Live, read-only |
-| Galaxy step 3 (customer info) and booking | Not started: needs decision on `validate-booking` | — |
+| Galaxy step 3 mapped; `validate-booking` = conflict check (1 approved test, no visible hold) | Done | Live, owner-approved |
+| **Automatic booking via public form** | **Blocked: Google CAPTCHA on step 3** (must not be bypassed) | — |
 | Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
 | OpenAI Realtime voice over SIP | Code exists, **never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
@@ -37,11 +38,12 @@ The starter's browser test, previously blocked by browser policy on the original
 - Real per-technician schedules; booked times appear as **gaps**. Checks take 5–7 s.
 - **Galaxy lists every technician for every service**: qualifications must come from the owner and be enforced by us.
 - **"Any Technician" showed a full day on Christmas while every technician showed none → never used.**
-- Step 2→3 "Continue" calls `/online-appt/validate-booking` (unknown effect; currently blocked).
+- Step 2→3 "Continue" calls `/online-appt/validate-booking`: a conflict check (owner-approved single test; slot still offered after).
+- **Step 3 has a Google "I'm not a robot" CAPTCHA before Submit → the robot cannot book through the public form.**
 
 ## Blockers (owner action needed)
 1. **Staff comparison:** a staff member compares `data/pos_comparison.csv` rows against the POS calendar (≥20 rows, Y/N).
-2. **`validate-booking` decision:** allow it once while staff watch POS for a phantom hold, or ask Galaxy support.
+2. **Booking path decision (CAPTCHA):** (a) booking requests for staff, (b) Galaxy staff back-office login if Galaxy permits automation, (c) ask Galaxy for a CAPTCHA exemption / integration. Staff also confirm no hold exists for Lily, Thu 2027-01-14 10:30.
 3. **Confirmed vs. request:** do online bookings land in POS as confirmed appointments or as requests?
 4. **Technician qualifications:** which of DAN, Jordan, KIM, Lily, Sally, THI do which services; which services the AI may book.
 5. GitHub push blocked: owner must connect GitHub / install the Claude GitHub App.
@@ -76,3 +78,4 @@ The starter's browser test, previously blocked by browser policy on the original
 - 2026-11-30 (later): Owner approved link + read-only inspection. New cloud environment allows only Galaxy + OpenAI docs hosts.
   Mapped steps 1–2 of the real site, built read-only reader + probe CLI, 34 live read-only checks, saved real menu,
   inspector now blocks unknown data-changing requests (+1 test), local replica tests for the reader (+10). 33/33 pass.
+- 2026-11-30 (late): Owner chose Option A. One validate-booking request allowed (Lily, 2027-01-14 10:30): conflict check, no visible hold. Step 3 mapped: phone/first/last/email + Google CAPTCHA + Submit → automatic booking via public form blocked. Reader now blocks unknown writes too (+1 test); inspector allow-once (+1 test).

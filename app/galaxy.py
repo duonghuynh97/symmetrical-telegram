@@ -82,6 +82,11 @@ class GalaxyReader:
             raise ValueError("Booking URL must be HTTPS on an allowed Galaxy host")
         self.site, self.executable, self.proxy, self.headless = site, executable, proxy, headless
         self.tz = ZoneInfo(site.timezone)
+        # Data-changing requests the page may send while READING (observed 2026-11-30). Everything else is blocked,
+        # so the reader can never create, hold or change anything in Galaxy even if the page tried to.
+        self.allowed_write_paths = {"/trace-logs/enqueue", "/booking/get-time-slots"}
+        self.allow_once: dict[str, int] = {}
+        self.write_log: list[dict] = []
 
     # ---------- browser session ----------
     @asynccontextmanager
@@ -99,12 +104,23 @@ class GalaxyReader:
                                                 viewport={"width": 1280, "height": 900})
 
                 async def route(r):
-                    host = urlsplit(r.request.url).hostname or ""
+                    req = r.request
+                    host = urlsplit(req.url).hostname or ""
                     # Only approved Galaxy hosts; skip images/fonts/media for speed.
-                    if host not in self.site.allowed_hosts or r.request.resource_type in ("image", "media", "font"):
+                    if host not in self.site.allowed_hosts or req.resource_type in ("image", "media", "font"):
                         await r.abort()
-                    else:
-                        await r.continue_()
+                        return
+                    if req.method not in ("GET", "HEAD", "OPTIONS"):
+                        path = urlsplit(req.url).path
+                        ok = path in self.allowed_write_paths
+                        if not ok and self.allow_once.get(path, 0) > 0:
+                            self.allow_once[path] -= 1
+                            ok = True
+                        self.write_log.append({"method": req.method, "path": path, "blocked": not ok})
+                        if not ok:
+                            await r.abort()
+                            return
+                    await r.continue_()
 
                 await ctx.route("**/*", route)
                 page = await ctx.new_page()

@@ -82,8 +82,11 @@ def origin(url: str) -> str:
 
 class Inspector:
     def __init__(self, url: str, out: Path, headed: bool = False, executable: str = "", allow_local: bool = False,
-                 timezone: str = "America/New_York"):
+                 timezone: str = "America/New_York", allow_once: tuple[str, ...] = ()):
         self.timezone = timezone
+        # Owner-approved paths that may pass EXACTLY ONCE in this run (e.g. validate-booking test).
+        self.allow_once_remaining = {p: 1 for p in allow_once}
+        self.once_results: list[dict] = []
         # Non-GET requests observed to be read-only/telemetry on the real site (2026-11-30).
         # Anything else is BLOCKED during inspection.
         self.allowed_write_paths = {"/trace-logs/enqueue", "/booking/get-time-slots"}
@@ -108,6 +111,9 @@ class Inspector:
             # Record method + path only (no body: it could contain personal data).
             path = urlsplit(req.url).path
             allowed = path in self.allowed_write_paths
+            if not allowed and self.allow_once_remaining.get(path, 0) > 0:
+                self.allow_once_remaining[path] -= 1
+                allowed = True
             self.writes.append({"method": req.method, "host": host, "path": path,
                                 "during": len(self.captures), "blocked": not allowed})
             if not allowed:
@@ -224,6 +230,19 @@ class Inspector:
                     self.failed[h] = self.failed.get(h, 0) + 1
 
                 page.on("response", _resp)
+
+                async def _once_resp(r):
+                    if urlsplit(r.url).path in self.allow_once_remaining and r.request.method != "GET":
+                        try:
+                            body = (await r.text())[:3000]
+                        except Exception:
+                            body = ""
+                        # Defensive redaction (no customer data is ever typed, but be safe).
+                        body = re.sub(r"\+?\d[\d\s().-]{8,}\d", "[number]", body)
+                        body = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", body)
+                        self.once_results.append({"path": urlsplit(r.url).path, "status": r.status, "body": body})
+
+                page.on("response", lambda r: asyncio.ensure_future(_once_resp(r)))
                 page.on("requestfailed", _fail)
                 page.on("popup", lambda p: asyncio.ensure_future(p.close()))
                 page.set_default_timeout(10000)
@@ -255,7 +274,8 @@ class Inspector:
                   "booking_origin": self.origin, "hosts_contacted": self.hosts,
                   "blocked_navigations": self.blocked,
                   "response_statuses": self.responses, "failed_requests": self.failed,
-                  "non_get_requests": self.writes, "refused_clicks": self.refused,
+                  "non_get_requests": self.writes,
+                  "allowed_once_results": self.once_results, "refused_clicks": self.refused,
                   "captures": self.captures}
         (self.out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         return report
@@ -267,10 +287,12 @@ def main() -> None:
     ap.add_argument("--steps", help="JSON file with operator-defined read-only steps")
     ap.add_argument("--headed", action="store_true", help="show the browser window")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--allow-once", action="append", default=[],
+                    help="OWNER-APPROVED request path allowed exactly once (e.g. /online-appt/validate-booking)")
     a = ap.parse_args()
     out = Path(a.out) if a.out else ROOT / "data" / "galaxy_inspection" / datetime.now().strftime("%Y%m%d_%H%M%S")
     steps = json.loads(Path(a.steps).read_text()) if a.steps else []
-    r = asyncio.run(Inspector(a.url, out, a.headed, os.getenv("BROWSER_EXECUTABLE", "")).run(steps))
+    r = asyncio.run(Inspector(a.url, out, a.headed, os.getenv("BROWSER_EXECUTABLE", ""), allow_once=tuple(a.allow_once)).run(steps))
     print(f"Saved {len(r['captures'])} captures to {out}")
     print("Hosts contacted:", ", ".join(sorted(r["hosts_contacted"])))
     if r["refused_clicks"]:

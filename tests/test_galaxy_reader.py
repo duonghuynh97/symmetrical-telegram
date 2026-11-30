@@ -219,3 +219,14 @@ def test_parallel_checks(galaxy_replica):
                                     reader.available("Gel Manicure", "DAN", day))
     a, b = run(both())
     assert a.status == b.status == "ok"
+
+
+def test_reader_blocks_unknown_write_requests(galaxy_replica):
+    """The reader may only send the page's known read requests; anything else is blocked."""
+    reader, st = galaxy_replica
+    reader.allowed_write_paths = set()          # pretend get-time-slots is unknown
+    day = winter_day()
+    st["times"][("Lily", day.isoformat())] = ["10:00 AM"]
+    r = run(reader.available("Gel Manicure", "Lily", day))
+    assert r.status == "error" and st["slot_requests"] == 0
+    assert reader.write_log and all(w["blocked"] for w in reader.write_log)

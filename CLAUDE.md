@@ -57,7 +57,8 @@ In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pi
   developers/platform.openai.com, openai.com (+ package registries). Use `curl`/Python for OpenAI docs (the
   WebFetch tool does not go through this proxy). Python Playwright must use `BROWSER_EXECUTABLE=/opt/pw-browsers/chromium`
   and the HTTPS_PROXY (the reader/inspector pass it automatically).
-- Galaxy `/online-appt/validate-booking` (step 2→3) has UNKNOWN side effects: keep it blocked until the owner decides.
+- Galaxy `/online-appt/validate-booking` (step 2→3) is a conflict check (one owner-approved test). Keep it blocked in the reader.
+- Galaxy step 3 has a Google CAPTCHA (`googleCaptcha`). NEVER tick, solve or bypass it. Booking path awaits owner decision.
 - OpenAI API details in `app/phone.py` (endpoints, event names, model `gpt-realtime-2.1`, voice `marin`)
   are UNVERIFIED against live docs until that access exists.
 - Keep one uvicorn worker while state is in SQLite + in-process locks.
