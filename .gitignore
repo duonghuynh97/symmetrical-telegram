@@ -1,0 +1,12 @@
+.env
+.venv/
+data/
+__pycache__/
+.pytest_cache/
+*.pyc
+playwright-report/
+*.sqlite*
+*.har
+*.trace.zip
+
+config/*.local.json

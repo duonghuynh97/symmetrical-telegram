@@ -1,0 +1,16 @@
+{
+  "magic-nails": {
+    "name": "Magic Nails", "timezone": "America/New_York",
+    "booking_url": "https://booking.galaxyaccess.us/magicnails",
+    "verified": false,
+    "hours": {"0":["10:00","20:00"],"1":["10:00","20:00"],"2":["10:00","20:00"],"3":["10:00","20:00"],"4":["10:00","20:00"],"5":["10:00","19:30"],"6":["11:00","17:00"]},
+    "services": {"builder-gel": {"label":"Builder gel manicure","minutes":60,"price":65},"basic-gel-pedicure":{"label":"Basic gel pedicure","minutes":40},"spa-gel-pedicure":{"label":"Spa gel pedicure","minutes":60}},
+    "technicians": {"gigi":{"label":"Gigi","services":["builder-gel","basic-gel-pedicure","spa-gel-pedicure"]},"demo-tech":{"label":"Demo technician","services":["builder-gel","basic-gel-pedicure","spa-gel-pedicure"]}}
+  },
+  "v-nails": {
+    "name": "V Nails Boutique", "timezone": "America/New_York", "booking_url":"", "verified": false,
+    "hours": {"0":["10:00","19:30"],"2":["10:00","19:30"],"3":["10:00","19:30"],"4":["10:00","19:30"],"5":["09:30","19:30"],"6":["11:00","17:00"]},
+    "services": {"builder-gel":{"label":"Builder gel manicure","minutes":60}},
+    "technicians": {"demo-tech":{"label":"Demo technician","services":["builder-gel"]}}
+  }
+}

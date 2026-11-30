@@ -1,0 +1,114 @@
+"""SQLite persistence. One deployment/worker, persistent private volume."""
+import json
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+class Store:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(fd)
+        with self.db() as c:
+            c.executescript('''
+                PRAGMA journal_mode=WAL;
+                CREATE TABLE IF NOT EXISTS attempts(
+                    fingerprint TEXT PRIMARY KEY, slot_key TEXT NOT NULL,
+                    status TEXT NOT NULL, result TEXT, created INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY, created INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS callbacks(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, salon TEXT NOT NULL,
+                    name TEXT NOT NULL, phone TEXT NOT NULL, reason TEXT NOT NULL,
+                    created INTEGER NOT NULL, resolved INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS demo_bookings(
+                    id TEXT PRIMARY KEY, salon TEXT, technician TEXT, day TEXT,
+                    start INTEGER, end INTEGER);
+            ''')
+
+    @contextmanager
+    def db(self):
+        c = sqlite3.connect(self.path, timeout=5)
+        c.row_factory = sqlite3.Row
+        try:
+            yield c
+            c.commit()
+        except BaseException:
+            c.rollback()
+            raise
+        finally:
+            c.close()
+
+    def claim_call(self, call_id):
+        with self.db() as c:
+            return c.execute('INSERT OR IGNORE INTO calls VALUES (?,?)',(call_id,int(time.time()))).rowcount == 1
+
+    def claim_attempt(self, fingerprint, slot_key, details=None):
+        with self.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row = c.execute('SELECT status,result FROM attempts WHERE fingerprint=?',(fingerprint,)).fetchone()
+            if row:
+                if row['status'] == 'confirmed':
+                    return False, {k:v for k,v in json.loads(row['result']).items() if k in ('status','reference','source')}
+                return False, {'status':'unknown','message':'Previous attempt must be reviewed; do not retry.'}
+            # An uncertain booking blocks the technician/day, including overlapping starts.
+            row = c.execute("SELECT 1 FROM attempts WHERE slot_key=? AND status IN ('pending','unknown')",(slot_key,)).fetchone()
+            if row:
+                return False, {'status':'unknown','message':'This technician/day needs staff verification.'}
+            c.execute('INSERT INTO attempts VALUES (?,?,?,?,?)',(fingerprint,slot_key,'pending',json.dumps(details or {}),int(time.time())))
+            return True, None
+
+    def finish_attempt(self, fingerprint, result):
+        with self.db() as c:
+            if result['status'] in ('unavailable','disabled','not_ready'):
+                # Adapter explicitly proved it never submitted.
+                c.execute('DELETE FROM attempts WHERE fingerprint=?',(fingerprint,))
+            else:
+                previous=c.execute('SELECT result FROM attempts WHERE fingerprint=?',(fingerprint,)).fetchone()
+                details=json.loads(previous['result']) if previous and previous['result'] else {}
+                c.execute('UPDATE attempts SET status=?,result=? WHERE fingerprint=?',
+                          (result['status'],json.dumps({**details,**result}),fingerprint))
+
+
+    def resolve_attempt(self, fingerprint, reference=None):
+        # Manual operator action ONLY after inspecting Galaxy.
+        with self.db() as c:
+            row=c.execute("SELECT result FROM attempts WHERE fingerprint=? AND status IN ('pending','unknown')",(fingerprint,)).fetchone()
+            if not row: return False
+            if reference:
+                result={**json.loads(row['result'] or '{}'),'status':'confirmed','reference':reference,'source':'galaxy'}
+                c.execute("UPDATE attempts SET status='confirmed',result=? WHERE fingerprint=?",(json.dumps(result),fingerprint))
+            else:
+                c.execute('DELETE FROM attempts WHERE fingerprint=?',(fingerprint,))
+            return True
+
+    def callback(self, salon, name, phone, reason):
+        with self.db() as c:
+            return c.execute('INSERT INTO callbacks(salon,name,phone,reason,created) VALUES (?,?,?,?,?)',
+                             (salon,name,phone,reason,int(time.time()))).lastrowid
+
+    def pending_callbacks(self):
+        with self.db() as c:
+            return [dict(r) for r in c.execute('SELECT * FROM callbacks WHERE resolved=0 ORDER BY created')]
+
+    def unresolved_attempts(self):
+        with self.db() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM attempts WHERE status IN ('pending','unknown') ORDER BY created")]
+
+    def resolve_callback(self, ident):
+        with self.db() as c:
+            return c.execute('UPDATE callbacks SET resolved=1 WHERE id=? AND resolved=0',(ident,)).rowcount == 1
+
+    def demo_intervals(self, salon, tech, day):
+        with self.db() as c:
+            return [(r['start'],r['end']) for r in c.execute('SELECT start,end FROM demo_bookings WHERE salon=? AND technician=? AND day=?',(salon,tech,day))]
+
+    def demo_insert(self, ref, salon, tech, day, start, end):
+        with self.db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT 1 FROM demo_bookings WHERE salon=? AND technician=? AND day=? AND start<? AND end>?',(salon,tech,day,end,start)).fetchone():
+                return False
+            c.execute('INSERT INTO demo_bookings VALUES (?,?,?,?,?,?)',(ref,salon,tech,day,start,end))
+            return True

@@ -1,0 +1,46 @@
+import asyncio
+import json
+import re
+from contextlib import asynccontextmanager
+from fastapi import FastAPI,Request,HTTPException
+from app.config import Settings
+from app.service import BookingService
+from app.phone import verify_webhook,accept_and_serve
+
+
+def create_app(settings=None):
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.settings=settings or Settings.load()
+        app.state.booking=BookingService(app.state.settings)
+        app.state.tasks=set()
+        yield
+        for task in app.state.tasks: task.cancel()
+        await asyncio.gather(*app.state.tasks,return_exceptions=True)
+
+    app=FastAPI(title='Salon Receptionist',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+    @app.get('/healthz')
+    async def health(): return {'status':'ok'}
+
+    @app.post('/webhooks/openai')
+    async def webhook(req:Request):
+        s=app.state.settings
+        if not s.phone: raise HTTPException(503,'Phone integration disabled')
+        body=await req.body()
+        if len(body)>65536: raise HTTPException(413,'Body too large')
+        if not verify_webhook(body,req.headers,s.webhook_secret): raise HTTPException(401,'Invalid signature')
+        try: event=json.loads(body)
+        except ValueError: raise HTTPException(400,'Invalid JSON')
+        if not isinstance(event,dict): raise HTTPException(400,'Invalid event')
+        if event.get('type')!='realtime.call.incoming': return {'received':True}
+        data=event.get('data')
+        call_id=data.get('call_id','') if isinstance(data,dict) else ''
+        if not isinstance(call_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,180}',call_id): raise HTTPException(400,'Invalid call ID')
+        # Persist claim BEFORE dispatching; no duplicate call accepts. Crash before dispatch may lose a call.
+        if app.state.booking.store.claim_call(call_id):
+            task=asyncio.create_task(accept_and_serve(app.state.booking,call_id))
+            app.state.tasks.add(task); task.add_done_callback(app.state.tasks.discard)
+        return {'received':True}
+    return app
+
+app=create_app()

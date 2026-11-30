@@ -1,0 +1,15 @@
+{
+  "approved": false,
+  "fixture": false,
+  "url": "https://booking.galaxyaccess.us/magicnails",
+  "allowed_origins": ["https://booking.galaxyaccess.us"],
+  "services": {},
+  "technicians": {},
+  "selectors": {
+    "service": "", "technician": "", "date": "", "load_slots": "",
+    "slots_ready": "", "slots": "", "slot_time_attribute": "data-time",
+    "selected_slot": "", "name": "", "phone": "", "submit": "",
+    "success": "", "success_reference": "", "success_service": "",
+    "success_technician": "", "success_date": "", "success_time": ""
+  }
+}
