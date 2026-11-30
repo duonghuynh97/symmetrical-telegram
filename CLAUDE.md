@@ -51,15 +51,22 @@ In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pi
 - `app/galaxy.py` READ-ONLY reader for the real Galaxy site (map: `docs/GALAXY_UI_MAP.md`). Never use "Any Technician".
 - `app/store.py` SQLite: attempts (idempotency + booking requests), calls, callbacks, users, settings (pause switch), audit
 - `app/dashboard.py` + `app/static/` staff/owner dashboard at `/dashboard`
-- `app/backends.py` demo calendar + callback-only backend
+- `app/backends.py` GalaxyRequestBackend (live read + staff request), demo calendar, callback-only backend
+- `app/routing.py` reception modes (after_hours/overflow/full_ai/off) + transfer-loop guard
+- `app/notify.py` Web Push staff notifications (no customer data in notices)
+- `app/usage.py` Realtime usage → USD, daily alert/hard limit
+- Deployment: `Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile` (see DEPLOYMENT.md)
 
 ## Environment notes
 - Cloud environment "symmetrical-telegram" allows: booking.galaxyaccess.us, galaxybooking.azurewebsites.net,
-  developers/platform.openai.com, openai.com (+ package registries). Use `curl`/Python for OpenAI docs (the
+  developers/platform.openai.com, openai.com, www.twilio.com, telnyx.com, deb.debian.org, Playwright CDNs (+ package registries).
+  Docker: start `dockerd` manually; test builds need the proxy CA + `--network=host` + HTTPS_PROXY build args
+  (test-only Dockerfile copy; never put that in the production Dockerfile). Use `curl`/Python for OpenAI docs (the
   WebFetch tool does not go through this proxy). Python Playwright must use `BROWSER_EXECUTABLE=/opt/pw-browsers/chromium`
   and the HTTPS_PROXY (the reader/inspector pass it automatically).
 - Galaxy `/online-appt/validate-booking` (step 2→3) is a conflict check (one owner-approved test). Keep it blocked in the reader.
-- Galaxy step 3 has a Google CAPTCHA (`googleCaptcha`). NEVER tick, solve or bypass it. Booking path awaits owner decision.
+- Galaxy step 3 has a Google CAPTCHA (`googleCaptcha`). NEVER tick, solve or bypass it. Owner decision (2026-11-30):
+  booking REQUEST mode (`BOOKING_BACKEND=galaxy_request`); staff enter requests in Galaxy POS.
 - OpenAI details in `app/phone.py` were checked against official docs on 2026-11-30 (Realtime API, not the separate
   GPT-Live API). Docs: append `.md` to developers.openai.com URLs and fetch with curl. Re-check before go-live.
 - Keep one uvicorn worker while state is in SQLite + in-process locks.

@@ -37,3 +37,10 @@
 # Speed after browser reuse: 30 November 2026 (live, read-only)
 - find_openings over 6 technicians: 7.0 s (cold), 6.7 s and 6.3 s (warm). prepare: 0.0 s (reuses check). confirm: 5.0 s. Single check: 5.4 s.
 - Suite: **53 passed, 0 failed**.
+
+# Deployment package: 30 November 2026
+- `docker build` of the production Dockerfile (with a test-only proxy-certificate layer for this workspace): **success**.
+  Found and fixed a real bug: Playwright's driver needs `libatomic1`, missing from `python:3.12-slim`.
+- Container run: `/readyz` ready, `/dashboard` 200, runs as non-root `receptionist`, Chromium launches, Docker health **healthy**. Image 2.03 GB.
+- `docker compose config`: valid. `caddy validate`: valid (after fixing a redirect line).
+- Suite: **87 passed, 0 failed**.
