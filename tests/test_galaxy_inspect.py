@@ -18,9 +18,11 @@ PAGE = '''<!doctype html><html><head><title>Fake Booking</title></head><body>
 <input id="cust_name" name="name" placeholder="Your name">
 <a id="away" href="https://example.com/">Elsewhere</a>
 <button id="final">Book Now</button>
+<button id="cont">Continue</button>
 <script>
 document.querySelector('[data-service-id=s1]').onclick = () => { document.getElementById('techs').hidden = false; };
 document.getElementById('final').onclick = () => fetch('/book', {method: 'POST', body: '{}'});
+document.getElementById('cont').onclick = () => fetch('/online-appt/validate-booking', {method: 'POST', body: '{}'});
 </script></body></html>'''
 
 
@@ -95,3 +97,12 @@ def test_inspector_blocks_offsite_navigation(site, tmp_path):
 def test_rejects_plain_http_real_sites(tmp_path):
     with pytest.raises(ValueError):
         Inspector('http://booking.example.com/x', tmp_path)
+
+
+def test_unknown_write_requests_are_blocked(site, tmp_path):
+    """A harmless-looking button that sends an unknown POST must never reach the server."""
+    url, state = site
+    r = asyncio.run(Inspector(url, tmp_path, executable=exe(), allow_local=True).run(
+        [{'click_role': 'button', 'name': 'Continue'}, {'wait_ms': 800}]))
+    assert state['posts'] == 0
+    assert [(w['path'], w['blocked']) for w in r['non_get_requests']] == [('/online-appt/validate-booking', True)]

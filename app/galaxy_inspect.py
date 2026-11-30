@@ -81,7 +81,12 @@ def origin(url: str) -> str:
 
 
 class Inspector:
-    def __init__(self, url: str, out: Path, headed: bool = False, executable: str = "", allow_local: bool = False):
+    def __init__(self, url: str, out: Path, headed: bool = False, executable: str = "", allow_local: bool = False,
+                 timezone: str = "America/New_York"):
+        self.timezone = timezone
+        # Non-GET requests observed to be read-only/telemetry on the real site (2026-11-30).
+        # Anything else is BLOCKED during inspection.
+        self.allowed_write_paths = {"/trace-logs/enqueue", "/booking/get-time-slots"}
         u = urlsplit(url)
         if u.scheme != "https" and not (allow_local and u.hostname in ("127.0.0.1", "localhost")):
             raise ValueError("Only HTTPS booking URLs are allowed")
@@ -91,11 +96,24 @@ class Inspector:
         self.blocked: list[str] = []
         self.captures: list[dict] = []
         self.refused: list[str] = []
+        self.responses: dict[str, dict[str, int]] = {}   # host -> {status: count}
+        self.failed: dict[str, int] = {}                 # host -> failed request count
+        self.writes: list[dict] = []                     # non-GET requests (possible side effects)
 
     async def _route(self, route):
         req = route.request
         host = urlsplit(req.url).netloc
         self.hosts[host] = self.hosts.get(host, 0) + 1
+        if req.method not in ("GET", "HEAD", "OPTIONS"):
+            # Record method + path only (no body: it could contain personal data).
+            path = urlsplit(req.url).path
+            allowed = path in self.allowed_write_paths
+            self.writes.append({"method": req.method, "host": host, "path": path,
+                                "during": len(self.captures), "blocked": not allowed})
+            if not allowed:
+                # Unknown data-changing request: block it. Could be a hold or a booking.
+                await route.abort()
+                return
         # Block top-level / frame navigations to other sites. Sub-resources are allowed but recorded.
         if req.is_navigation_request() and origin(req.url) != self.origin:
             self.blocked.append(host)
@@ -126,14 +144,14 @@ class Inspector:
 
     async def _target(self, page, step: dict):
         if "click_text" in step:
-            return page.get_by_text(step["click_text"], exact=step.get("exact", True)).first, step["click_text"]
+            return page.get_by_text(step["click_text"], exact=step.get("exact", True)).nth(int(step.get("nth", 0))), step["click_text"]
         if "click_role" in step:
             return page.get_by_role(step["click_role"], name=step["name"], exact=step.get("exact", True)).first, step["name"]
         if "click_selector" in step:
             return page.locator(step["click_selector"]).first, step["click_selector"]
         raise ValueError(f"Unsupported step: {sorted(step)}")
 
-    ALLOWED_KEYS = {"click_text", "click_role", "click_selector", "name", "exact", "wait_ms"}
+    ALLOWED_KEYS = {"click_text", "click_role", "click_selector", "name", "exact", "wait_ms", "dump_html", "nth"}
 
     @classmethod
     def validate_steps(cls, steps: list[dict]) -> None:
@@ -150,6 +168,17 @@ class Inspector:
         self.validate_steps([step])
         if "wait_ms" in step:
             await page.wait_for_timeout(min(int(step["wait_ms"]), 15000))
+            return
+        if "dump_html" in step:
+            # Structure only: values of form fields are removed before saving.
+            html = await page.locator(step["dump_html"]).first.evaluate(
+                "el => { const c = el.cloneNode(true);"
+                " c.querySelectorAll('input,textarea').forEach(i => { i.removeAttribute('value'); i.textContent=''; });"
+                " c.querySelectorAll('script,style,svg').forEach(x => x.replaceWith(document.createComment(x.tagName)));"
+                " return c.outerHTML; }")
+            name = f"dom_{len(self.captures):02d}.html"
+            (self.out / name).write_text(html[:300000])
+            self.dumps = getattr(self, "dumps", []) + [name]
             return
         loc, described = await self._target(page, step)
         visible_text = ""
@@ -174,12 +203,28 @@ class Inspector:
             kw = {"headless": not self.headed}
             if self.executable:
                 kw["executable_path"] = self.executable
+            proxy = os.getenv("HTTPS_PROXY") or os.getenv("https_proxy")
+            if proxy and not urlsplit(self.url).hostname in ("127.0.0.1", "localhost"):
+                kw["proxy"] = {"server": proxy}
             browser = await pw.chromium.launch(**kw)
             try:
                 ctx = await browser.new_context(service_workers="block", accept_downloads=False,
-                                                viewport={"width": 1280, "height": 900})
+                                                viewport={"width": 1280, "height": 900},
+                                                timezone_id=self.timezone, locale="en-US")
                 await ctx.route("**/*", self._route)
                 page = await ctx.new_page()
+
+                def _resp(r):
+                    h = urlsplit(r.url).netloc
+                    d = self.responses.setdefault(h, {})
+                    d[str(r.status)] = d.get(str(r.status), 0) + 1
+
+                def _fail(r):
+                    h = urlsplit(r.url).netloc
+                    self.failed[h] = self.failed.get(h, 0) + 1
+
+                page.on("response", _resp)
+                page.on("requestfailed", _fail)
                 page.on("popup", lambda p: asyncio.ensure_future(p.close()))
                 page.set_default_timeout(10000)
                 await page.goto(self.url, wait_until="domcontentloaded", timeout=30000)
@@ -194,11 +239,23 @@ class Inspector:
                     except PermissionError as e:
                         self.captures.append({"index": len(self.captures), "label": f"step_{i}_refused", "error": str(e)})
                         break
+                    except Exception as e:  # stop safely, but keep evidence of where it failed
+                        msg = f"{type(e).__name__}: {str(e)[:2000]}"
+                        if "left the approved booking site" in msg:
+                            raise
+                        try:
+                            await self.capture(page, f"step_{i}_failed")
+                            self.captures[-1]["error"] = msg
+                        except Exception:
+                            self.captures.append({"index": len(self.captures), "label": f"step_{i}_failed", "error": msg})
+                        break
             finally:
                 await browser.close()
         report = {"inspected_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   "booking_origin": self.origin, "hosts_contacted": self.hosts,
-                  "blocked_navigations": self.blocked, "refused_clicks": self.refused,
+                  "blocked_navigations": self.blocked,
+                  "response_statuses": self.responses, "failed_requests": self.failed,
+                  "non_get_requests": self.writes, "refused_clicks": self.refused,
                   "captures": self.captures}
         (self.out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
         return report

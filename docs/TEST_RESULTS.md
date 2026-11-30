@@ -17,3 +17,12 @@
 - After additions (holiday rules, read-only Galaxy inspector): **22 passed, 0 failed**.
 - Still NOT tested: real Galaxy site, OpenAI Realtime/SIP, carrier, transfers, Docker build, hosted deployment.
   This workspace's network blocks OpenAI and Galaxy hosts.
+
+# Live READ-ONLY Galaxy checks: 30 November 2026 (owner-approved)
+
+- Site mapped (steps 1–2); see `docs/GALAXY_UI_MAP.md`. Nothing typed or submitted; unknown data-changing request blocked.
+- 34 live availability reads via `app/galaxy_probe.py`: Gel Manicure × {Any, DAN, Jordan, KIM, Lily, Sally, THI} ×
+  {11/30, 12/5, 12/6, 12/25} + KIM Deluxe Pedicure. 2 early failures ("service not found" under parallel load)
+  fixed by waiting for rows to render; re-run passed. Latency 5.0–7.0 s per check.
+- NOT yet compared with the POS calendar (needs staff), so accuracy is UNVERIFIED.
+- Automated suite: **33 passed, 0 failed** (simulated + local fixture/replica; no live calls in tests).

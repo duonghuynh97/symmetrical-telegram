@@ -1,9 +1,9 @@
 # Project status
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-11-30 (evening)_
 
 ## Where we are
-**Phase 1 (foundation) in progress, Phase 2 (Galaxy) waiting on the owner.**
+**Phase 2 (Galaxy read-only) well under way.** Owner approved the booking link and read-only inspection on 2026-11-30.
 
 The owner's starter project (v0.1) is the base. It was imported unchanged (first commit), then extended.
 
@@ -16,8 +16,11 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Webhook signature check + timestamp tolerance + call de-duplication | Working | Simulated |
 | Caller "yes" turn gate (separate transcript allow-list, EN/ES/VI) | Working | Simulated |
 | Generic Playwright booking adapter | Works on a local fake site only | Local fixture (real Chromium) |
-| Read-only Galaxy inspector (`app/galaxy_inspect.py`) | **New**, working | Local fixture (real Chromium) |
-| Real Galaxy integration | **Not started**: needs URL and permission | — |
+| Read-only Galaxy inspector (`app/galaxy_inspect.py`), blocks unknown data-changing requests | Working | Local fixture + used on real site |
+| **Real Galaxy availability reader** (`app/galaxy.py`, `app/galaxy_probe.py`) | **Working, read-only** | **Live, read-only** (34 checks) + local replica tests |
+| Galaxy map (`docs/GALAXY_UI_MAP.md`), real menu (`config/galaxy_menu_magicnails.json`, 91 services) | Done for steps 1–2 | Live, read-only |
+| Galaxy step 3 (customer info) and booking | Not started: needs decision on `validate-booking` | — |
+| Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
 | OpenAI Realtime voice over SIP | Code exists, **never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
 | Owner dashboard | Not built | — |
@@ -26,17 +29,23 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **22 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **33 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
+## Key findings (Galaxy, 2026-11-30)
+- Online booking = 3-step wizard (Service → Time → Information); no login/CAPTCHA on steps 1–2.
+- Real per-technician schedules; booked times appear as **gaps**. Checks take 5–7 s.
+- **Galaxy lists every technician for every service**: qualifications must come from the owner and be enforced by us.
+- **"Any Technician" showed a full day on Christmas while every technician showed none → never used.**
+- Step 2→3 "Continue" calls `/online-appt/validate-booking` (unknown effect; currently blocked).
+
 ## Blockers (owner action needed)
-1. **Galaxy booking link + permission.** The starter lists `https://booking.galaxyaccess.us/magicnails` as a candidate (unverified).
-   Need: (a) the correct Magic Nails link, (b) permission to inspect it read-only with an automated browser,
-   (c) whether online bookings appear as *confirmed* appointments in Galaxy POS or as *requests* staff must approve.
-2. **Network access for this cloud workspace.** It currently blocks all websites. Owner approval is needed to allow
-   the Galaxy booking host and OpenAI's documentation (to verify current API details and pricing).
-3. **Real service menu and technician list** for Magic Nails: services, prices, durations, who does what. Current data is sample only.
-4. Later: current phone carrier name (to check conditional forwarding / SIP), OpenAI account, test phone number budget.
+1. **Staff comparison:** a staff member compares `data/pos_comparison.csv` rows against the POS calendar (≥20 rows, Y/N).
+2. **`validate-booking` decision:** allow it once while staff watch POS for a phantom hold, or ask Galaxy support.
+3. **Confirmed vs. request:** do online bookings land in POS as confirmed appointments or as requests?
+4. **Technician qualifications:** which of DAN, Jordan, KIM, Lily, Sally, THI do which services; which services the AI may book.
+5. GitHub push blocked: owner must connect GitHub / install the Claude GitHub App.
+6. Later: current phone carrier name, OpenAI account, test phone number budget.
 
 ## Gap list vs. the owner's full requirements (planned work)
 - Multi-salon support in one deployment with location-separated data and access control
@@ -52,7 +61,7 @@ The starter's browser test, previously blocked by browser policy on the original
 
 ## Roadmap
 1. Foundation: baseline ✅, hours/holidays ✅, inspector ✅, multi-salon, dashboard API, alerts, kill switch, any-tech search
-2. Galaxy read-only: inspect real site → `docs/GALAXY_UI_MAP.md` → real adapter → **20+ read-only comparisons with staff**
+2. Galaxy read-only: inspect real site ✅ → `docs/GALAXY_UI_MAP.md` ✅ → read-only reader ✅ → plug reader into booking service → **20+ comparisons with staff**
 3. One owner-approved real test booking → verify in Galaxy POS → duplicate/conflict tests → approved cleanup
 4. Voice: verify current OpenAI docs, connect Realtime, test EN/ES/VI, interruptions, corrections
 5. Phone: compare carriers and prices → owner approval → separate test number → transfers, concurrency, outages
@@ -64,3 +73,6 @@ The starter's browser test, previously blocked by browser policy on the original
 ## Change log
 - 2026-11-30: Imported starter v0.1. Baseline 11/11 tests pass (incl. browser fixture). Added holiday/closed-day
   rules (+6 tests), read-only Galaxy inspector (+5 tests), CLAUDE.md, this file. Widened `websockets` to `<18`.
+- 2026-11-30 (later): Owner approved link + read-only inspection. New cloud environment allows only Galaxy + OpenAI docs hosts.
+  Mapped steps 1–2 of the real site, built read-only reader + probe CLI, 34 live read-only checks, saved real menu,
+  inspector now blocks unknown data-changing requests (+1 test), local replica tests for the reader (+10). 33/33 pass.

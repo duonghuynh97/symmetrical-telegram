@@ -36,6 +36,9 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q                 # all simulated/local-fixture tests
 python -m app.demo                  # simulated booking, no external calls
 python -m app.galaxy_inspect --url URL [--steps steps.json] [--headed]   # READ-ONLY site mapping
+python -m app.galaxy_probe avail "Gel Manicure" "Lily" 2026-12-05       # READ-ONLY live check
+python -m app.galaxy_probe matrix --services ... --techs ... --dates ...  # batch, logs to data/galaxy_checks.jsonl
+python -m app.galaxy_probe compare-sheet                                  # CSV for staff vs POS
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pick it up automatically).
@@ -44,14 +47,17 @@ In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pi
 - `app/service.py` booking rules, validation, hours/holidays, draft→confirm tokens, idempotent submit
 - `app/phone.py` OpenAI Realtime SIP sideband, tool schemas, caller "yes" turn gate, transfer
 - `app/browser.py` generic Playwright adapter (NOT yet mapped to real Galaxy)
-- `app/galaxy_inspect.py` read-only site inspector (never types, refuses final-action clicks)
+- `app/galaxy_inspect.py` read-only site inspector (never types, refuses final-action clicks, blocks unknown POSTs)
+- `app/galaxy.py` READ-ONLY reader for the real Galaxy site (map: `docs/GALAXY_UI_MAP.md`). Never use "Any Technician".
 - `app/store.py` SQLite: attempts (idempotency), calls, callbacks
 - `app/backends.py` demo calendar + callback-only backend
 
 ## Environment notes
-- The cloud container's network blocks everything except package registries. `platform.openai.com`,
-  `developers.openai.com` and the Galaxy booking host must be allowed (with owner approval) before
-  verifying OpenAI docs or inspecting Galaxy.
+- Cloud environment "symmetrical-telegram" allows: booking.galaxyaccess.us, galaxybooking.azurewebsites.net,
+  developers/platform.openai.com, openai.com (+ package registries). Use `curl`/Python for OpenAI docs (the
+  WebFetch tool does not go through this proxy). Python Playwright must use `BROWSER_EXECUTABLE=/opt/pw-browsers/chromium`
+  and the HTTPS_PROXY (the reader/inspector pass it automatically).
+- Galaxy `/online-appt/validate-booking` (step 2→3) has UNKNOWN side effects: keep it blocked until the owner decides.
 - OpenAI API details in `app/phone.py` (endpoints, event names, model `gpt-realtime-2.1`, voice `marin`)
   are UNVERIFIED against live docs until that access exists.
 - Keep one uvicorn worker while state is in SQLite + in-process locks.

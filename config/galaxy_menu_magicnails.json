@@ -1,0 +1,553 @@
+{
+ "source": "https://booking.galaxyaccess.us/magicnails",
+ "read_at": "2026-11-30",
+ "note": "Read-only copy of the public online-booking menu. Owner must confirm which services the AI may book and technician qualifications (Galaxy's site lists every technician for every service).",
+ "services": [
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Basic Pedicure",
+   "minutes": 35,
+   "price": 35.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Basic Manicure",
+   "minutes": 25,
+   "price": 25.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Spa Manicure",
+   "minutes": 40,
+   "price": 40.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Gel Manicure",
+   "minutes": 40,
+   "price": 42.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Spa Gel Manicure",
+   "minutes": 55,
+   "price": 55.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Perfume Breeze Pedicure",
+   "minutes": 60,
+   "price": 60.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Soften Pedicure",
+   "minutes": 42,
+   "price": 42.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Ocean Pearl Pedicure",
+   "minutes": 60,
+   "price": 70.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Spa Pedicure",
+   "minutes": 42,
+   "price": 45.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Romance Rose Pedicure",
+   "minutes": 60,
+   "price": 70.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Lovely Lavender Pedicure",
+   "minutes": 60,
+   "price": 60.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Tropical Citrus Pedicure",
+   "minutes": 60,
+   "price": 70.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Spearmint Kool Pedicure",
+   "minutes": 60,
+   "price": 60.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Milk And Honey Pedicure",
+   "minutes": 75,
+   "price": 85.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Gel Polish Add-on",
+   "minutes": 10,
+   "price": 20.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Green Tea & Aloe Vera Pedicure",
+   "minutes": 75,
+   "price": 85.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Upgrade Mani & Pedi",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Pumpkin Spice Pedicure",
+   "minutes": 75,
+   "price": 80.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Callus Removal",
+   "minutes": 5,
+   "price": 7.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Deluxe Pedicure",
+   "minutes": 50,
+   "price": 55.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Gel Pedicure",
+   "minutes": 35,
+   "price": 55.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Refresh Pedicure",
+   "minutes": 45,
+   "price": 50.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "Custom Service",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "MANICURE & PEDICURE",
+   "name": "BASIC PEDICURES",
+   "minutes": 30,
+   "price": 35.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Acrylic With Gel FS",
+   "minutes": 60,
+   "price": 55.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Acrylic With Gel Fill",
+   "minutes": 50,
+   "price": 45.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Acrylic Color Powder FS",
+   "minutes": 60,
+   "price": 60.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Acrylic Color Powder Fill",
+   "minutes": 50,
+   "price": 45.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Toe Fullset With Gel",
+   "minutes": 55,
+   "price": 60.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Toe Fill In With Gel",
+   "minutes": 45,
+   "price": 50.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Hybrid Gel FS",
+   "minutes": 60,
+   "price": 65.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Hybrid Gel Fill",
+   "minutes": 50,
+   "price": 55.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Gel-X FS",
+   "minutes": 60,
+   "price": 65.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Gel-X Fill",
+   "minutes": 50,
+   "price": 55.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Builder Gel FS",
+   "minutes": 60,
+   "price": 65.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Builder Gel Fill",
+   "minutes": 50,
+   "price": 55.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Ombre FS",
+   "minutes": 65,
+   "price": 70.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Ombre Fill",
+   "minutes": 55,
+   "price": 60.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Pink And White FS",
+   "minutes": 65,
+   "price": 70.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Pink And White Fill",
+   "minutes": 55,
+   "price": 60.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Ombre/ French Dip Powder",
+   "minutes": 65,
+   "price": 70.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Dip Powder Only",
+   "minutes": 50,
+   "price": 55.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Ombre/ French Dip Extension",
+   "minutes": 60,
+   "price": 75.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Dip Powder With Extension",
+   "minutes": 60,
+   "price": 60.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Nails Upgrade",
+   "minutes": 30,
+   "price": 0.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Dip Powder With Manicure",
+   "minutes": 60,
+   "price": 65.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Custom Design",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "FULL SET & FILL IN",
+   "name": "Take Off- Dipping",
+   "minutes": 55,
+   "price": 60.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Upper Lip",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Full Face",
+   "minutes": 40,
+   "price": 40.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Chin",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Bikini",
+   "minutes": 45,
+   "price": 45.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Eyebrows",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Brizilian",
+   "minutes": 55,
+   "price": 55.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Side Burns",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Full Leg",
+   "minutes": 65,
+   "price": 65.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Half Leg",
+   "minutes": 35,
+   "price": 40.0
+  },
+  {
+   "category": "WAXING & EYELASHES",
+   "name": "Upgrade Waxing",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Cut-Down",
+   "minutes": 5,
+   "price": 5.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Two Big Toes Fill-In",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Length",
+   "minutes": 5,
+   "price": 5.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Two Big Toes Acrylic",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Repair",
+   "minutes": 5,
+   "price": 5.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Deep French Tips",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Special Shape",
+   "minutes": 5,
+   "price": 5.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Design",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "French Tips",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Add On",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Dip and Gel Take Off",
+   "minutes": 10,
+   "price": 5.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Take Off Acrylic (Only)",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Deep French",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Regular French",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Chrome/ Cat Eye Polish",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "ADDITIONAL SERVICE",
+   "name": "Cuticle Clean Up",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Manicure",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Pedicure",
+   "minutes": 20,
+   "price": 25.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Gel Manicure",
+   "minutes": 25,
+   "price": 25.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Gel Pedicure",
+   "minutes": 35,
+   "price": 35.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Polish Change On Hand",
+   "minutes": 8,
+   "price": 8.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Polish Change On Feet",
+   "minutes": 10,
+   "price": 10.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Gel Polish Change On Hand",
+   "minutes": 15,
+   "price": 15.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Gel Polish Change On Feet",
+   "minutes": 20,
+   "price": 20.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Design",
+   "minutes": 3,
+   "price": 3.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Kid Upgrade",
+   "minutes": 15,
+   "price": 0.0
+  },
+  {
+   "category": "KID SERVICES",
+   "name": "Take Off Acrylic-Redo",
+   "minutes": 15,
+   "price": 10.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Cluster Lashes",
+   "minutes": 50,
+   "price": 50.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Mink Lashes",
+   "minutes": 120,
+   "price": 120.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Classic Natural Lashes",
+   "minutes": 75,
+   "price": 75.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Hybrid Lashes",
+   "minutes": 120,
+   "price": 120.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Volume Lashes",
+   "minutes": 100,
+   "price": 100.0
+  },
+  {
+   "category": "PEDICURE",
+   "name": "Upgrade Eyelashes",
+   "minutes": 15,
+   "price": 0.0
+  }
+ ]
+}
