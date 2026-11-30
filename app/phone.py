@@ -11,6 +11,7 @@ from urllib.parse import quote
 import httpx
 from websockets.asyncio.client import connect
 from app.service import CallTools
+from app.usage import response_cost,transcription_cost,limits
 
 log=logging.getLogger(__name__)
 
@@ -110,20 +111,59 @@ async def post_call(settings,call_id,action,payload=None):
     async with httpx.AsyncClient(timeout=8,follow_redirects=False) as client:
         return await client.post(url,headers={'Authorization':f'Bearer {settings.api_key}'},json=payload)
 
-async def accept_and_serve(service,call_id):
+TOOL_FLAGS={('confirm_booking','requested'):'requested',('confirm_booking','confirmed'):'booked',
+            ('confirm_booking','unknown'):'uncertain',('request_callback','recorded'):'callback',
+            ('transfer_to_staff','transfer_requested'):'transferred'}
+
+def record_tool_outcome(service,call_id,name,result):
+    """Call log + staff alerts from a tool result. Never stores transcripts or audio."""
+    st=service.store; status=result.get('status') if isinstance(result,dict) else None
+    flag=TOOL_FLAGS.get((name,status))
+    if name in ('check_availability','find_openings','prepare_booking','confirm_booking') and status=='not_ready':
+        flag='galaxy_error'
+        st.add_alert('galaxy','Galaxy availability could not be checked during a call. Check the booking website.',
+                     dedupe='galaxy-'+service.now().strftime('%Y-%m-%d-%H'))
+    if flag=='uncertain':
+        st.add_alert('uncertain','A booking result is UNCERTAIN. Check Galaxy POS before contacting the customer.')
+    if name=='transfer_to_staff' and status!='transfer_requested':
+        flag='transfer_failed'
+    st.call_note(call_id,tool=name,flag=flag)
+
+def check_spending(service):
+    """Returns False when today's AI spend reached the hard limit (the call is then declined so the carrier can
+    fail over to staff/voicemail). Raises an alert once per day when the alert threshold is crossed."""
+    alert,hard=limits(); today=service.now().strftime('%Y-%m-%d'); spent=service.store.cost_since(service.day_start_epoch())
+    if spent>=alert:
+        service.store.add_alert('cost',f'AI usage today is ${spent:.2f} (alert at ${alert:.2f}, hard limit ${hard:.2f}).',dedupe='cost-'+today)
+    if spent>=hard:
+        service.store.add_alert('cost_limit',f'Daily hard limit ${hard:.2f} reached: new calls are being declined.',dedupe='costlimit-'+today)
+        return False
+    return True
+
+async def accept_and_serve(service,call_id,caller_hash=None):
     s=service.s
     accepted=False
+    if not check_spending(service):
+        try: await post_call(s,call_id,'reject',{'status_code':486})
+        except Exception: pass
+        return
     try:
         r=await post_call(s,call_id,'accept',session_config(s))
         if r.status_code!=200:
-            log.warning('Call accept failed (HTTP %s)',r.status_code); return
+            log.warning('Call accept failed (HTTP %s)',r.status_code)
+            service.store.add_alert('ai','The AI could not answer a call (OpenAI accept failed).',dedupe='accept-'+service.now().strftime('%Y-%m-%d-%H'))
+            return
         accepted=True
+        service.store.call_started(call_id,s.salon_id,caller_hash)
         await serve_sideband(service,call_id)
     except Exception as e:
         log.warning('Call handler failed (%s)',type(e).__name__)
+        service.store.add_alert('ai','A call ended because of a technical error.',dedupe='handler-'+service.now().strftime('%Y-%m-%d-%H'))
         if accepted:
             try: await post_call(s,call_id,'hangup')
             except Exception: pass
+    finally:
+        if accepted: service.store.call_ended(call_id)
 
 async def serve_sideband(service,call_id):
     s=service.s; state=CallTools(service); gate=TurnGate(); seen=set(); response_turn={}; queue=asyncio.Queue(maxsize=128)
@@ -136,7 +176,10 @@ async def serve_sideband(service,call_id):
                 kind=event.get('type'); response=event.get('response',{})
                 if kind=='response.created': response_turn[response.get('id')]=gate.latest
                 if kind=='response.done':
+                    service.store.call_add_cost(call_id,response_cost(s.model,response.get('usage')))
                     await queue.put((response,response_turn.pop(response.get('id'),None)))
+                if kind=='conversation.item.input_audio_transcription.completed':
+                    service.store.call_add_cost(call_id,transcription_cost('gpt-transcribe',event.get('usage')),response=False)
                 if kind=='error': log.warning('Realtime reported an error (details omitted)')
             await queue.put((None,None))
         reader=asyncio.create_task(read())
@@ -169,6 +212,7 @@ async def serve_sideband(service,call_id):
                     else:
                         result=await state.execute(name,args,tool_id)
                         if name=='prepare_booking' and result.get('status')=='awaiting_confirmation': gate.offer_turn=turn
+                    record_tool_outcome(service,call_id,name,result)
                     await send({'type':'conversation.item.create','item':{'type':'function_call_output','call_id':tool_id,'output':json.dumps(result,ensure_ascii=False)}})
                 if new_items and turn==gate.latest:
                     await send({'type':'response.create'})

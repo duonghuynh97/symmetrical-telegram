@@ -20,6 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from app.usage import limits as _limits
+
 STATIC = Path(__file__).resolve().parent / "static"
 SESSION_SECONDS = 12 * 3600
 _FALLBACK_SECRET = secrets.token_hex(32)   # dev only: sessions reset on restart
@@ -121,7 +123,21 @@ def build_router(get_booking) -> APIRouter:
             "open_callbacks": len(st.open_callbacks()),
             "uncertain_bookings": len(st.unresolved_attempts()),
             "accuracy": st.accuracy_report(),
+            "today": st.call_stats_since(b.day_start_epoch()),
+            "limits": dict(zip(("alert_usd", "hard_limit_usd"), _limits())),
+            "alerts": st.open_alerts()[:20],
         }
+
+    @r.get("/api/calls")
+    async def calls(user=Depends(current_user)):
+        return store().recent_calls(200)
+
+    @r.post("/api/alerts/{aid}/ack", dependencies=[Depends(csrf)])
+    async def ack(aid: int, user=Depends(current_user)):
+        if not store().ack_alert(aid):
+            raise HTTPException(404, "Alert not found")
+        store().audit(user["email"], "alert:ack", {"id": aid})
+        return {"ok": True}
 
     # ---------- booking requests ----------
     @r.get("/api/requests")

@@ -9,6 +9,16 @@ from app.phone import verify_webhook,accept_and_serve
 from app.dashboard import build_router
 
 
+def caller_hash(booking,data):
+    """Keyed hash of the caller's number (from the SIP From header) so repeat callers can be counted without
+    storing the number. SIP headers are untrusted metadata, used for statistics only."""
+    for h in data.get('sip_headers') or []:
+        if isinstance(h,dict) and str(h.get('name','')).lower()=='from':
+            digits=re.sub(r'\D','',str(h.get('value','')).split('@')[0])[-10:]
+            if len(digits)==10: return booking.fingerprint('caller',digits)[:24]
+    return None
+
+
 def create_app(settings=None):
     @asynccontextmanager
     async def lifespan(app):
@@ -53,7 +63,7 @@ def create_app(settings=None):
         if not isinstance(call_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,180}',call_id): raise HTTPException(400,'Invalid call ID')
         # Persist claim BEFORE dispatching; no duplicate call accepts. Crash before dispatch may lose a call.
         if app.state.booking.store.claim_call(call_id):
-            task=asyncio.create_task(accept_and_serve(app.state.booking,call_id))
+            task=asyncio.create_task(accept_and_serve(app.state.booking,call_id,caller_hash(app.state.booking,data)))
             app.state.tasks.add(task); task.add_done_callback(app.state.tasks.discard)
         return {'received':True}
     return app

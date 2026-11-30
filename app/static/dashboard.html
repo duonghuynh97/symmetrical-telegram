@@ -30,6 +30,8 @@
     </div>
   </header>
 
+  <div id="alerts"></div>
+
   <section class="card emergency">
     <div>
       <strong>AI bookings</strong>
@@ -44,11 +46,18 @@
     <div class="stat warn"><span id="nUnk">0</span><small>Uncertain</small></div>
     <div class="stat"><span id="acc">–</span><small>Online times correct</small></div>
   </section>
+  <section class="stats">
+    <div class="stat"><span id="tCalls">0</span><small>Calls today</small></div>
+    <div class="stat"><span id="tDur">–</span><small>Avg call</small></div>
+    <div class="stat"><span id="tXfer">0</span><small>Transfers today</small></div>
+    <div class="stat"><span id="tCost">$0</span><small id="tCostLbl">AI cost today</small></div>
+  </section>
 
   <nav class="tabs">
     <button data-tab="requests" class="active">Requests</button>
     <button data-tab="callbacks">Callbacks</button>
     <button data-tab="uncertain">Uncertain</button>
+    <button data-tab="calls">Calls</button>
   </nav>
 
   <section id="tab-requests" class="tab">
@@ -56,6 +65,10 @@
     <div id="requests"></div>
   </section>
   <section id="tab-callbacks" class="tab" hidden><div id="callbacks"></div></section>
+  <section id="tab-calls" class="tab" hidden>
+    <p class="muted small">No recordings or transcripts are stored. Caller numbers are not shown here.</p>
+    <div id="calls"></div>
+  </section>
   <section id="tab-uncertain" class="tab" hidden>
     <p class="muted small">The system could not tell if these reached Galaxy. Check Galaxy POS before resolving. Never re-book blindly.</p>
     <div id="uncertain"></div>

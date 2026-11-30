@@ -33,3 +33,5 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;fle
 .item .row>*{flex:1 1 140px}
 .empty{text-align:center;color:var(--muted);padding:28px 0}
 a.tel{color:var(--accent);font-weight:600;text-decoration:none}
+.alert{display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--card))}
+.alert p{margin:2px 0 0}

@@ -64,7 +64,14 @@ async function refresh() {
     $('pauseText').textContent = o.bookings_paused ? 'Paused: the AI offers callbacks instead.' : 'On: the AI can take booking requests.';
     $('nReq').textContent = o.open_requests; $('nCb').textContent = o.open_callbacks; $('nUnk').textContent = o.uncertain_bookings;
     const a = o.accuracy.availability_accuracy; $('acc').textContent = a == null ? '–' : Math.round(a * 100) + '%';
+    const t = o.today;
+    $('tCalls').textContent = t.calls; $('tXfer').textContent = t.transfers;
+    $('tDur').textContent = t.avg_duration_s == null ? '–' : Math.floor(t.avg_duration_s / 60) + ':' + String(t.avg_duration_s % 60).padStart(2, '0');
+    $('tCost').textContent = '$' + t.cost_usd.toFixed(2);
+    $('tCostLbl').textContent = 'AI cost today (limit $' + o.limits.hard_limit_usd + ')';
+    renderAlerts(o.alerts);
     renderRequests(await api('/api/requests'));
+    renderCalls(await api('/api/calls'));
     renderCallbacks(await api('/api/callbacks'));
     renderUncertain(await api('/api/uncertain'));
   } catch (err) { /* signed out or offline */ }
@@ -95,6 +102,32 @@ function renderRequests(list) {
 }
 async function resolveReq(id, body) {
   try { await api(`/api/requests/${encodeURIComponent(id)}/resolve`, { method: 'POST', body }); refresh(); } catch (err) { alert(err.message); }
+}
+
+const ALERT_TITLES = { cost: 'Spending alert', cost_limit: 'Spending limit reached', galaxy: 'Galaxy problem',
+  uncertain: 'Uncertain booking', ai: 'AI receptionist problem' };
+function renderAlerts(list) {
+  $('alerts').innerHTML = list.map((a) => `<div class="card alert"><div><strong>${esc(ALERT_TITLES[a.kind] || a.kind)}</strong>
+    <p class="small">${esc(a.message)} <span class="muted">· ${esc(ago(a.at))}</span></p></div>
+    <button data-ack="${esc(a.id)}">OK</button></div>`).join('');
+  $('alerts').querySelectorAll('button[data-ack]').forEach((b) => b.onclick = async () => {
+    try { await api(`/api/alerts/${b.dataset.ack}/ack`, { method: 'POST' }); refresh(); } catch (err) { alert(err.message); }
+  });
+}
+
+const OUTCOMES = { requested: 'Booking request', booked: 'Booked', transferred: 'Transferred', callback: 'Callback',
+  uncertain: 'Uncertain booking', failed: 'Failed', info_only: 'Questions only' };
+function renderCalls(list) {
+  const el = $('calls');
+  if (!list.length) { el.innerHTML = '<div class="empty">No calls yet</div>'; return; }
+  el.innerHTML = list.map((c) => {
+    const d = new Date(c.started * 1000);
+    const dur = c.duration_s == null ? 'in progress' : Math.floor(c.duration_s / 60) + ' min ' + (c.duration_s % 60) + ' s';
+    return `<div class="item"><h3>${esc(d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</h3>
+      <div>${esc(OUTCOMES[c.outcome] || c.outcome || 'In progress')} · ${esc(dur)} · $${Number(c.cost_usd).toFixed(2)}</div>
+      ${c.flags.includes('galaxy_error') ? '<div class="small" style="color:var(--warn)">Galaxy could not be checked</div>' : ''}
+      ${c.flags.includes('transfer_failed') ? '<div class="small" style="color:var(--warn)">Transfer failed</div>' : ''}</div>`;
+  }).join('');
 }
 
 function renderCallbacks(list) {

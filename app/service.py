@@ -51,6 +51,9 @@ class BookingService:
 
     def now(self): return datetime.now(ZoneInfo(self.salon['timezone']))
 
+    def day_start_epoch(self):
+        n=self.now(); return int(n.replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
+
     @property
     def request_mode(self):
         return self.s.backend=='galaxy_request'

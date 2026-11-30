@@ -29,6 +29,14 @@ class Store:
                 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
                     actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT);
+                CREATE TABLE IF NOT EXISTS call_log(
+                    call_id TEXT PRIMARY KEY, salon TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER,
+                    caller_hash TEXT, outcome TEXT, flags TEXT NOT NULL DEFAULT '[]', tools TEXT NOT NULL DEFAULT '[]',
+                    responses INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0);
+                CREATE INDEX IF NOT EXISTS idx_call_log_started ON call_log(started);
+                CREATE TABLE IF NOT EXISTS alerts(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL,
+                    message TEXT NOT NULL, dedupe TEXT UNIQUE, acknowledged INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS demo_bookings(
                     id TEXT PRIMARY KEY, salon TEXT, technician TEXT, day TEXT,
                     start INTEGER, end INTEGER);
@@ -200,6 +208,82 @@ class Store:
     def recent_audit(self, limit=50):
         with self.db() as c:
             return [dict(r) for r in c.execute('SELECT * FROM audit ORDER BY id DESC LIMIT ?', (limit,))]
+
+    # ---- call log (no audio, no transcripts) ----
+    def call_started(self, call_id, salon, caller_hash=None):
+        with self.db() as c:
+            c.execute('INSERT OR IGNORE INTO call_log(call_id,salon,started,caller_hash) VALUES (?,?,?,?)',
+                      (call_id, salon, int(time.time()), caller_hash))
+
+    def call_add_cost(self, call_id, usd, response=True):
+        with self.db() as c:
+            c.execute('UPDATE call_log SET cost_usd=cost_usd+?, responses=responses+? WHERE call_id=?',
+                      (max(0.0, float(usd)), 1 if response else 0, call_id))
+
+    def call_note(self, call_id, tool=None, flag=None):
+        """Record which tools ran and what happened (booked/requested/callback/transfer/...)."""
+        with self.db() as c:
+            row = c.execute('SELECT flags,tools FROM call_log WHERE call_id=?', (call_id,)).fetchone()
+            if not row:
+                return
+            flags, tools = json.loads(row['flags']), json.loads(row['tools'])
+            if tool and tool not in tools: tools.append(tool)
+            if flag and flag not in flags: flags.append(flag)
+            c.execute('UPDATE call_log SET flags=?, tools=? WHERE call_id=?', (json.dumps(flags), json.dumps(tools), call_id))
+
+    def call_ended(self, call_id, outcome=None):
+        with self.db() as c:
+            row = c.execute('SELECT flags FROM call_log WHERE call_id=?', (call_id,)).fetchone()
+            if not row:
+                return
+            flags = json.loads(row['flags'])
+            if not outcome:
+                for f in ('booked', 'requested', 'transferred', 'callback', 'uncertain', 'failed'):
+                    if f in flags: outcome = f; break
+                else:
+                    outcome = 'info_only'
+            c.execute('UPDATE call_log SET ended=COALESCE(ended,?), outcome=COALESCE(outcome,?) WHERE call_id=?',
+                      (int(time.time()), outcome, call_id))
+
+    def recent_calls(self, limit=100):
+        with self.db() as c:
+            rows = [dict(r) for r in c.execute('SELECT * FROM call_log ORDER BY started DESC LIMIT ?', (limit,))]
+        for r in rows:
+            r['flags'], r['tools'] = json.loads(r['flags']), json.loads(r['tools'])
+            r['duration_s'] = (r['ended'] - r['started']) if r['ended'] else None
+            r.pop('caller_hash', None)
+        return rows
+
+    def cost_since(self, since_epoch):
+        with self.db() as c:
+            return float(c.execute('SELECT COALESCE(SUM(cost_usd),0) FROM call_log WHERE started>=?', (since_epoch,)).fetchone()[0])
+
+    def call_stats_since(self, since_epoch):
+        with self.db() as c:
+            rows = [dict(r) for r in c.execute('SELECT * FROM call_log WHERE started>=?', (since_epoch,))]
+        done = [r for r in rows if r['ended']]
+        flags = [json.loads(r['flags']) for r in rows]
+        return {'calls': len(rows),
+                'avg_duration_s': round(sum(r['ended'] - r['started'] for r in done) / len(done)) if done else None,
+                'requests': sum('requested' in f for f in flags), 'booked': sum('booked' in f for f in flags),
+                'transfers': sum('transferred' in f for f in flags), 'callbacks': sum('callback' in f for f in flags),
+                'failed_booking_attempts': sum(('uncertain' in f) or ('failed' in f) for f in flags),
+                'cost_usd': round(sum(r['cost_usd'] for r in rows), 2)}
+
+    # ---- alerts for staff/owner ----
+    def add_alert(self, kind, message, dedupe=None):
+        """Returns True if a new alert was created (dedupe key prevents repeats, e.g. one cost alert per day)."""
+        with self.db() as c:
+            return c.execute('INSERT OR IGNORE INTO alerts(at,kind,message,dedupe) VALUES (?,?,?,?)',
+                             (int(time.time()), kind, message, dedupe)).rowcount == 1
+
+    def open_alerts(self):
+        with self.db() as c:
+            return [dict(r) for r in c.execute('SELECT id,at,kind,message FROM alerts WHERE acknowledged=0 ORDER BY id DESC')]
+
+    def ack_alert(self, ident):
+        with self.db() as c:
+            return c.execute('UPDATE alerts SET acknowledged=1 WHERE id=? AND acknowledged=0', (ident,)).rowcount == 1
 
     def open_callbacks(self):
         return self.pending_callbacks()
