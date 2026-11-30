@@ -26,3 +26,10 @@
   fixed by waiting for rows to render; re-run passed. Latency 5.0–7.0 s per check.
 - NOT yet compared with the POS calendar (needs staff), so accuracy is UNVERIFIED.
 - Automated suite: **33 passed, 0 failed** (simulated + local fixture/replica; no live calls in tests).
+
+# Request mode: 30 November 2026
+
+- Simulated: 14 new tests (happy path, soft hold, idempotency, two callers, slot taken before confirm, Galaxy error → not_ready,
+  staff resolution, spoofed 'confirmed' rejected, Any Technician never used, find_openings). Full suite **49 passed, 0 failed**.
+- Live READ-ONLY end-to-end against Galaxy (request stored only in a temporary local DB, nothing sent to Galaxy):
+  find_openings(Gel Manicure, 2026-12-05, 11:00) over 6 technicians = 13.0 s; prepare = 5.6 s; confirm = 5.7 s.

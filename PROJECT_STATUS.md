@@ -21,6 +21,9 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Galaxy map (`docs/GALAXY_UI_MAP.md`), real menu (`config/galaxy_menu_magicnails.json`, 91 services) | Done for steps 1–2 | Live, read-only |
 | Galaxy step 3 mapped; `validate-booking` = conflict check (1 approved test, no visible hold) | Done | Live, owner-approved |
 | **Automatic booking via public form** | **Blocked: Google CAPTCHA on step 3** (must not be bypassed) | — |
+| **Booking REQUEST mode** (`BOOKING_BACKEND=galaxy_request`): live Galaxy times → read-back → caller "yes" → live re-check → request for staff | **Working** (owner decision 2026-11-30) | Simulated (14 tests) + live read-only end-to-end (request saved only to a temp DB) |
+| "No preference" search across every qualified technician + nearest alternatives (`find_openings`) | Working | Simulated + live read-only |
+| Staff commands: `python -m app.admin requests` / `resolve-request` | Working (dashboard later) | Simulated |
 | Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
 | OpenAI Realtime voice over SIP | Code exists, **never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
@@ -30,7 +33,7 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **33 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **49 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
 ## Key findings (Galaxy, 2026-11-30)
@@ -43,7 +46,7 @@ The starter's browser test, previously blocked by browser policy on the original
 
 ## Blockers (owner action needed)
 1. **Staff comparison:** a staff member compares `data/pos_comparison.csv` rows against the POS calendar (≥20 rows, Y/N).
-2. **Booking path decision (CAPTCHA):** (a) booking requests for staff, (b) Galaxy staff back-office login if Galaxy permits automation, (c) ask Galaxy for a CAPTCHA exemption / integration. Staff also confirm no hold exists for Lily, Thu 2027-01-14 10:30.
+2. **Booking path: decided:** request mode now; owner asks Galaxy whether the salon's own server may book (CAPTCHA exemption / partner access). Staff confirm no hold exists in POS for Lily, Thu 2027-01-14 10:30.
 3. **Confirmed vs. request:** do online bookings land in POS as confirmed appointments or as requests?
 4. **Technician qualifications:** which of DAN, Jordan, KIM, Lily, Sally, THI do which services; which services the AI may book.
 5. GitHub push blocked: owner must connect GitHub / install the Claude GitHub App.
@@ -79,3 +82,6 @@ The starter's browser test, previously blocked by browser policy on the original
   Mapped steps 1–2 of the real site, built read-only reader + probe CLI, 34 live read-only checks, saved real menu,
   inspector now blocks unknown data-changing requests (+1 test), local replica tests for the reader (+10). 33/33 pass.
 - 2026-11-30 (late): Owner chose Option A. One validate-booking request allowed (Lily, 2027-01-14 10:30): conflict check, no visible hold. Step 3 mapped: phone/first/last/email + Google CAPTCHA + Submit → automatic booking via public form blocked. Reader now blocks unknown writes too (+1 test); inspector allow-once (+1 test).
+- 2026-11-30 (night): Owner chose "requests now + ask Galaxy". Built GalaxyRequestBackend (live read + request), soft holds for
+  pending requests, find_openings across qualified technicians, admin request commands, AI instructions for "requested" (+14 tests, 49 pass).
+  Live end-to-end read-only: find_openings 6 techs 13.0 s (over 10 s target → optimize: browser reuse / higher parallelism), prepare 5.6 s, confirm 5.7 s.

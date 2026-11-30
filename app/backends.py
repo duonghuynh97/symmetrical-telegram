@@ -45,3 +45,43 @@ class CallbackBackend:
         raise RuntimeError('Live calendar not connected')
     async def book(self,*args):
         return {'status':'disabled'}
+
+
+class GalaxyRequestBackend:
+    """Live READ-ONLY Galaxy availability + booking REQUESTS for staff.
+
+    Galaxy's public booking form ends with a Google CAPTCHA, which we never bypass, so this backend
+    never submits to Galaxy. `book` re-checks the live time and returns a 'requested' result; the
+    booking service records it and staff enter it in Galaxy POS.
+    """
+    def __init__(self, salon, reader):
+        self.salon, self.reader = salon, reader
+
+    def galaxy_names(self, service, tech):
+        s = self.salon['services'][service]; t = self.salon['technicians'][tech]
+        return s.get('galaxy_name', s['label']), t.get('galaxy_name', t['label'])
+
+    async def available(self, service, tech, day):
+        from datetime import date as _date
+        svc, tch = self.galaxy_names(service, tech)
+        if tch == 'Any Technician':
+            raise RuntimeError('"Any Technician" is unreliable on Galaxy; check technicians individually')
+        res = await self.reader.available(svc, tch, _date.fromisoformat(day))
+        if res.status == 'ok':
+            return res.times
+        if res.status in ('no_times', 'date_unavailable'):
+            return []
+        # not_found / error = technical problem, never "no availability"
+        raise RuntimeError(f'Galaxy check failed: {res.status}')
+
+    async def book(self, service, tech, day, start, name, phone):
+        # Fresh live re-check immediately before recording the request. Nothing is ever sent to Galaxy here,
+        # so a failed re-check is safely 'not_ready' (never 'unknown').
+        try:
+            times = await self.available(service, tech, day)
+        except Exception:
+            return {'status': 'not_ready', 'message': 'Could not re-check Galaxy. Nothing was booked or requested.'}
+        if start not in times:
+            return {'status': 'unavailable'}
+        return {'status': 'requested', 'reference': 'REQ-' + uuid4().hex[:8].upper(), 'source': 'request',
+                'message': 'Booking REQUEST saved for the salon team. Not confirmed yet.'}

@@ -50,8 +50,11 @@ class Store:
             c.execute('BEGIN IMMEDIATE')
             row = c.execute('SELECT status,result FROM attempts WHERE fingerprint=?',(fingerprint,)).fetchone()
             if row:
-                if row['status'] == 'confirmed':
-                    return False, {k:v for k,v in json.loads(row['result']).items() if k in ('status','reference','source')}
+                if row['status'] in ('confirmed', 'requested'):
+                    # Same caller, same appointment: return the original outcome (idempotent), never submit twice.
+                    return False, {k:v for k,v in json.loads(row['result']).items() if k in ('status','reference','source','message')}
+                if row['status'] in ('entered', 'declined'):
+                    return False, {'status':'requested','message':'This request was already handled by the salon team.'}
                 return False, {'status':'unknown','message':'Previous attempt must be reviewed; do not retry.'}
             # An uncertain booking blocks the technician/day, including overlapping starts.
             row = c.execute("SELECT 1 FROM attempts WHERE slot_key=? AND status IN ('pending','unknown')",(slot_key,)).fetchone()
@@ -71,6 +74,37 @@ class Store:
                 c.execute('UPDATE attempts SET status=?,result=? WHERE fingerprint=?',
                           (result['status'],json.dumps({**details,**result}),fingerprint))
 
+
+    def requested_intervals(self, slot_key):
+        """Start/end minutes of booking REQUESTS not yet handled by staff for one technician/day.
+        Used only to avoid offering the same time to two callers; Galaxy stays the source of truth."""
+        out = []
+        with self.db() as c:
+            for r in c.execute("SELECT result FROM attempts WHERE slot_key=? AND status='requested'", (slot_key,)):
+                d = json.loads(r['result'] or '{}')
+                if 'start_min' in d and 'end_min' in d:
+                    out.append((d['start_min'], d['end_min']))
+        return out
+
+    def open_requests(self):
+        with self.db() as c:
+            rows = [dict(r) for r in c.execute("SELECT * FROM attempts WHERE status='requested' ORDER BY created")]
+        for r in rows:
+            r['details'] = json.loads(r.pop('result') or '{}')
+        return rows
+
+    def resolve_request(self, fingerprint, outcome, reference=None):
+        """Staff action after handling a request in Galaxy POS: outcome 'entered' or 'declined'."""
+        if outcome not in ('entered', 'declined'):
+            raise ValueError('outcome must be entered or declined')
+        with self.db() as c:
+            row = c.execute("SELECT result FROM attempts WHERE fingerprint=? AND status='requested'", (fingerprint,)).fetchone()
+            if not row:
+                return False
+            d = {**json.loads(row['result'] or '{}'), 'staff_outcome': outcome, 'galaxy_reference': reference,
+                 'resolved_at': int(time.time())}
+            c.execute('UPDATE attempts SET status=?, result=? WHERE fingerprint=?', (outcome, json.dumps(d), fingerprint))
+            return True
 
     def resolve_attempt(self, fingerprint, reference=None):
         # Manual operator action ONLY after inspecting Galaxy.

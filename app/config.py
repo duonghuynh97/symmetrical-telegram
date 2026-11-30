@@ -41,13 +41,13 @@ class Settings:
         backend = os.getenv('BOOKING_BACKEND','demo')
         live, phone = flag('LIVE_BOOKINGS'), flag('ENABLE_PHONE')
         secret = os.getenv('BOOKING_SECRET','')
-        if backend not in ('demo','browser','callback'):
+        if backend not in ('demo','browser','callback','galaxy_request'):
             raise ValueError('Invalid BOOKING_BACKEND')
         if live and backend != 'browser':
             raise ValueError('Live bookings require browser backend')
         if phone and backend == 'demo':
             raise ValueError('Demo schedules may never be offered to real callers')
-        if backend == 'browser' or phone:
+        if backend in ('browser','galaxy_request') or phone:
             if not salon.get('verified'):
                 raise ValueError('Owner must verify salon config and set verified=true')
             if any(t.startswith('demo-') for t in salon['technicians']):
