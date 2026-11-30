@@ -147,3 +147,21 @@ def test_password_rules(tmp_path):
     assert st.authenticate('a@example.com', 'long-enough-pw') == {'email': 'a@example.com', 'role': 'owner'}
     assert st.authenticate('a@example.com', 'wrong-password') is None
     assert 'long-enough-pw' not in open(tmp_path / 'x.sqlite3', 'rb').read().decode('latin1')
+
+
+def test_push_endpoints(client):
+    c, b, _ = client
+    assert c.get('/api/push/key').status_code == 401
+    login(c, 'staff')
+    info = c.get('/api/push/key').json()
+    assert len(info['public_key']) > 80 and info['subscribed_devices'] == 0
+    bad = {'endpoint': 'https://evil.example.com/x', 'keys': {'p256dh': 'B' * 87, 'auth': 'A' * 22}}
+    assert c.post('/api/push/subscribe', json=bad, headers=H).status_code == 400
+    assert c.post('/api/push/test', headers=H).status_code == 400          # no device yet
+    good = {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc', 'keys': {'p256dh': 'B' * 87, 'auth': 'A' * 22}}
+    assert c.post('/api/push/subscribe', json=good).status_code == 403    # header required
+    assert c.post('/api/push/subscribe', json=good, headers=H).status_code == 200
+    assert c.get('/api/push/key').json()['subscribed_devices'] == 1
+    for path in ('/dashboard/sw.js', '/dashboard/manifest.webmanifest', '/dashboard/icon-192.png'):
+        assert c.get(path).status_code == 200, path
+    assert c.get('/dashboard/icon-999.png').status_code == 404

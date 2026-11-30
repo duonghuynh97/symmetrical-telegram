@@ -115,28 +115,44 @@ TOOL_FLAGS={('confirm_booking','requested'):'requested',('confirm_booking','conf
             ('confirm_booking','unknown'):'uncertain',('request_callback','recorded'):'callback',
             ('transfer_to_staff','transfer_requested'):'transferred'}
 
-def record_tool_outcome(service,call_id,name,result):
+def record_tool_outcome(service,call_id,name,result,state=None):
     """Call log + staff alerts from a tool result. Never stores transcripts or audio."""
     st=service.store; status=result.get('status') if isinstance(result,dict) else None
     flag=TOOL_FLAGS.get((name,status))
     if name in ('check_availability','find_openings','prepare_booking','confirm_booking') and status=='not_ready':
         flag='galaxy_error'
-        st.add_alert('galaxy','Galaxy availability could not be checked during a call. Check the booking website.',
-                     dedupe='galaxy-'+service.now().strftime('%Y-%m-%d-%H'))
+        service.alert('galaxy','Galaxy availability could not be checked during a call. Check the booking website.',
+                      dedupe='galaxy-'+service.now().strftime('%Y-%m-%d-%H'),title='Galaxy problem')
     if flag=='uncertain':
-        st.add_alert('uncertain','A booking result is UNCERTAIN. Check Galaxy POS before contacting the customer.')
+        service.alert('uncertain','A booking result is UNCERTAIN. Check Galaxy POS before contacting the customer.',title='Uncertain booking')
     if name=='transfer_to_staff' and status!='transfer_requested':
         flag='transfer_failed'
     st.call_note(call_id,tool=name,flag=flag)
+    if flag=='requested':
+        service.notify('New booking request',request_summary(service,(state.last_request if state else None) or {}),'request')
+    elif flag=='callback':
+        service.notify('New callback request','A caller asked the salon to call back. Open the dashboard.','callback')
+
+def request_summary(service,d):
+    """Short notice WITHOUT customer name or phone (those stay behind the dashboard login)."""
+    svc=service.salon['services'].get(d.get('service',''),{}).get('label','Appointment')
+    tech=service.salon['technicians'].get(d.get('technician',''),{}).get('label','')
+    when=''
+    try:
+        from datetime import date as _d
+        dd=_d.fromisoformat(d['date']); h,m=map(int,d['time_local'].split(':'))
+        when=f"{dd.strftime('%a %b')} {dd.day}, {(h%12) or 12}:{m:02d} {'AM' if h<12 else 'PM'}"
+    except Exception: pass
+    return ' · '.join(x for x in (svc,('with '+tech) if tech else '',when) if x)+'. Enter it in Galaxy, then confirm with the customer.'
 
 def check_spending(service):
     """Returns False when today's AI spend reached the hard limit (the call is then declined so the carrier can
     fail over to staff/voicemail). Raises an alert once per day when the alert threshold is crossed."""
     alert,hard=limits(); today=service.now().strftime('%Y-%m-%d'); spent=service.store.cost_since(service.day_start_epoch())
     if spent>=alert:
-        service.store.add_alert('cost',f'AI usage today is ${spent:.2f} (alert at ${alert:.2f}, hard limit ${hard:.2f}).',dedupe='cost-'+today)
+        service.alert('cost',f'AI usage today is ${spent:.2f} (alert at ${alert:.2f}, hard limit ${hard:.2f}).',dedupe='cost-'+today,title='Spending alert')
     if spent>=hard:
-        service.store.add_alert('cost_limit',f'Daily hard limit ${hard:.2f} reached: new calls are being declined.',dedupe='costlimit-'+today)
+        service.alert('cost_limit',f'Daily hard limit ${hard:.2f} reached: new calls are being declined.',dedupe='costlimit-'+today,title='Spending limit reached')
         return False
     return True
 
@@ -151,14 +167,14 @@ async def accept_and_serve(service,call_id,caller_hash=None):
         r=await post_call(s,call_id,'accept',session_config(s))
         if r.status_code!=200:
             log.warning('Call accept failed (HTTP %s)',r.status_code)
-            service.store.add_alert('ai','The AI could not answer a call (OpenAI accept failed).',dedupe='accept-'+service.now().strftime('%Y-%m-%d-%H'))
+            service.alert('ai','The AI could not answer a call (OpenAI accept failed).',dedupe='accept-'+service.now().strftime('%Y-%m-%d-%H'),title='AI receptionist problem')
             return
         accepted=True
         service.store.call_started(call_id,s.salon_id,caller_hash)
         await serve_sideband(service,call_id)
     except Exception as e:
         log.warning('Call handler failed (%s)',type(e).__name__)
-        service.store.add_alert('ai','A call ended because of a technical error.',dedupe='handler-'+service.now().strftime('%Y-%m-%d-%H'))
+        service.alert('ai','A call ended because of a technical error.',dedupe='handler-'+service.now().strftime('%Y-%m-%d-%H'),title='AI receptionist problem')
         if accepted:
             try: await post_call(s,call_id,'hangup')
             except Exception: pass
@@ -212,7 +228,7 @@ async def serve_sideband(service,call_id):
                     else:
                         result=await state.execute(name,args,tool_id)
                         if name=='prepare_booking' and result.get('status')=='awaiting_confirmation': gate.offer_turn=turn
-                    record_tool_outcome(service,call_id,name,result)
+                    record_tool_outcome(service,call_id,name,result,state)
                     await send({'type':'conversation.item.create','item':{'type':'function_call_output','call_id':tool_id,'output':json.dumps(result,ensure_ascii=False)}})
                 if new_items and turn==gate.latest:
                     await send({'type':'response.create'})

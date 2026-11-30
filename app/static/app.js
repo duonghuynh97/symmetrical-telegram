@@ -34,7 +34,7 @@ $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('loginError').textContent = '';
   try {
     me = await api('/api/login', { method: 'POST', body: { email: $('email').value, password: $('password').value } });
-    $('password').value = ''; showApp(); refresh();
+    $('password').value = ''; showApp(); refresh(); setupPush();
   } catch (err) { $('loginError').textContent = err.message; }
 });
 $('logout').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); showLogin(); });
@@ -162,7 +162,43 @@ function renderUncertain(list) {
   });
 }
 
+// ---------- phone notifications (Web Push) ----------
+function b64ToBytes(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function setupPush() {
+  const card = $('pushCard');
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  card.hidden = false;
+  if (!supported) {
+    $('pushText').textContent = 'On iPhone: tap Share → "Add to Home Screen", open the app from the home screen, then come back here.';
+    $('pushBtn').hidden = true; return;
+  }
+  let info; try { info = await api('/api/push/key'); } catch (e) { card.hidden = true; return; }
+  const reg = await navigator.serviceWorker.register('/dashboard/sw.js', { scope: '/dashboard' });
+  const existing = await reg.pushManager.getSubscription();
+  const on = existing && Notification.permission === 'granted';
+  $('pushText').textContent = on ? 'On for this phone. New requests and problems will pop up.' : 'Get a pop-up on this phone for each new booking request or problem.';
+  $('pushBtn').textContent = on ? 'Send test' : 'Turn on';
+  $('pushBtn').className = on ? '' : 'ok';
+  $('pushBtn').onclick = async () => {
+    try {
+      if (!on) {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { alert('Notifications were not allowed. You can allow them in the phone settings.'); return; }
+        const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(info.public_key) });
+        await api('/api/push/subscribe', { method: 'POST', body: sub.toJSON() });
+        setupPush();
+      } else {
+        await api('/api/push/test', { method: 'POST' });
+      }
+    } catch (err) { alert(err.message); }
+  };
+}
+
 (async () => {
-  try { me = await api('/api/me'); showApp(); refresh(); } catch (e) { showLogin(); }
+  try { me = await api('/api/me'); showApp(); refresh(); setupPush(); } catch (e) { showLogin(); }
   setInterval(() => { if (!$('app').hidden) refresh(); }, 20000);
 })();

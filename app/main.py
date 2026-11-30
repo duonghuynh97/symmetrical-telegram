@@ -7,6 +7,7 @@ from app.config import Settings
 from app.service import BookingService
 from app.phone import verify_webhook,accept_and_serve
 from app.dashboard import build_router
+from app.notify import Notifier
 
 
 def caller_hash(booking,data):
@@ -24,6 +25,7 @@ def create_app(settings=None):
     async def lifespan(app):
         app.state.settings=settings or Settings.load()
         app.state.booking=BookingService(app.state.settings)
+        app.state.booking.notifier=Notifier(app.state.booking.store)
         app.state.tasks=set()
         yield
         for task in app.state.tasks: task.cancel()

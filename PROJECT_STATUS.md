@@ -33,12 +33,12 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | Alerts on dashboard: Galaxy failures, uncertain bookings, AI failures, spending alert/limit | Working | Simulated |
 | Call log (time, length, outcome, cost; no audio/transcripts; caller number only as keyed hash) | Working | Simulated full call through real sideband handler |
 | Daily spending alert + hard limit (declines new calls so carrier fails over to staff) | Working | Simulated |
-| Push/SMS/email notifications to staff | Not built (needs owner choice) | — |
+| **Phone notifications for staff** (free Web Push, owner's choice): new requests, callbacks, problems; no customer data in the notice | Working | Real encryption delivered to a local fake push service + decrypted (simulated); not yet on a real phone (needs HTTPS server) |
 | Multi-salon in one app | Not built (starter = one salon per instance) | — |
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **70 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **77 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
 ## Key findings (Galaxy, 2026-11-30)
@@ -59,7 +59,8 @@ The starter's browser test, previously blocked by browser policy on the original
 4. ~~Technician qualifications~~ Owner: every technician does every service. Opening hours confirmed by owner (Mon–Sat 10:00–20:00, Sun 11:00–17:00); config verified.
    Staff POS check for the validate-booking test: nothing was created (owner, 2026-11-30).
 5. GitHub push blocked: owner must connect GitHub / install the Claude GitHub App.
-6. Later: current phone carrier name, OpenAI account, test phone number budget.
+6. Phone: current carrier is **Verizon** (check conditional forwarding: no-answer / after-hours). Owner said **not yet** to the
+   test number + OpenAI account (2026-11-30); continue without real calls until approved.
 
 ## Gap list vs. the owner's full requirements (planned work)
 - Multi-salon support in one deployment with location-separated data and access control
@@ -107,3 +108,6 @@ The starter's browser test, previously blocked by browser policy on the original
   Next: call log + usage/cost tracking, staff alerts (push/SMS/email) for new requests, call routing modes, deployment.
 - 2026-11-30: Usage → cost (verified usage fields + prices), call log, alerts, daily spending alert/hard limit, dashboard
   "today" stats + Calls tab + alert banner. Simulated end-to-end phone call tests through the real handler (+6) → 70 pass.
+- 2026-11-30: Owner chose free phone notifications; Verizon is the current carrier; test phone line "not yet".
+  Built Web Push (VAPID keys in DB, endpoint allowlist, PWA manifest + service worker, Turn on / Send test button).
+  +7 tests → 77 pass. Real-phone check needs the HTTPS deployment.

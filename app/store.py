@@ -37,6 +37,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS alerts(
                     id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL,
                     message TEXT NOT NULL, dedupe TEXT UNIQUE, acknowledged INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS push_subs(
+                    endpoint TEXT PRIMARY KEY, keys TEXT NOT NULL, email TEXT NOT NULL,
+                    created INTEGER NOT NULL, last_sent INTEGER);
                 CREATE TABLE IF NOT EXISTS demo_bookings(
                     id TEXT PRIMARY KEY, salon TEXT, technician TEXT, day TEXT,
                     start INTEGER, end INTEGER);
@@ -284,6 +287,34 @@ class Store:
     def ack_alert(self, ident):
         with self.db() as c:
             return c.execute('UPDATE alerts SET acknowledged=1 WHERE id=? AND acknowledged=0', (ident,)).rowcount == 1
+
+    # ---- phone notification subscriptions ----
+    def save_push_sub(self, endpoint, keys, email):
+        with self.db() as c:
+            c.execute('INSERT INTO push_subs(endpoint,keys,email,created) VALUES (?,?,?,?) '
+                      'ON CONFLICT(endpoint) DO UPDATE SET keys=excluded.keys, email=excluded.email',
+                      (endpoint, json.dumps(keys), email, int(time.time())))
+
+    def push_subs(self):
+        with self.db() as c:
+            rows = [dict(r) for r in c.execute('SELECT endpoint,keys,email FROM push_subs')]
+        for r in rows:
+            r['keys'] = json.loads(r['keys'])
+        return rows
+
+    def push_sent(self, endpoint):
+        with self.db() as c:
+            c.execute('UPDATE push_subs SET last_sent=? WHERE endpoint=?', (int(time.time()), endpoint))
+
+    def delete_push_sub(self, endpoint):
+        with self.db() as c:
+            c.execute('DELETE FROM push_subs WHERE endpoint=?', (endpoint,))
+
+    def push_sub_count(self, email=None):
+        with self.db() as c:
+            if email:
+                return c.execute('SELECT COUNT(*) FROM push_subs WHERE email=?', (email,)).fetchone()[0]
+            return c.execute('SELECT COUNT(*) FROM push_subs').fetchone()[0]
 
     def open_callbacks(self):
         return self.pending_callbacks()

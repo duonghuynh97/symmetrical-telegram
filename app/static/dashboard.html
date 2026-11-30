@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Salon Receptionist</title>
 <link rel="stylesheet" href="/dashboard/static/app.css">
+<link rel="manifest" href="/dashboard/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/dashboard/icon-192.png">
+<link rel="icon" href="/dashboard/icon-192.png">
+<meta name="theme-color" content="#7a3fd1">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="login" class="card narrow" hidden>
@@ -38,6 +43,14 @@
       <p id="pauseText" class="muted small"></p>
     </div>
     <button id="pauseBtn"></button>
+  </section>
+
+  <section id="pushCard" class="card emergency" hidden>
+    <div>
+      <strong>Phone notifications</strong>
+      <p id="pushText" class="muted small"></p>
+    </div>
+    <button id="pushBtn"></button>
   </section>
 
   <section class="stats">

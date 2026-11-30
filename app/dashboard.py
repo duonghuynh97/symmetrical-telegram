@@ -76,6 +76,21 @@ def build_router(get_booking) -> APIRouter:
     async def page():
         return FileResponse(STATIC / "dashboard.html")
 
+    # Service worker, app manifest and icons must live under /dashboard (scope) for phone notifications.
+    @r.get("/dashboard/sw.js")
+    async def sw():
+        return FileResponse(STATIC / "sw.js", media_type="text/javascript", headers={"Service-Worker-Allowed": "/dashboard"})
+
+    @r.get("/dashboard/manifest.webmanifest")
+    async def manifest():
+        return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @r.get("/dashboard/icon-{size}.png")
+    async def icon(size: int):
+        if size not in (192, 512):
+            raise HTTPException(404)
+        return FileResponse(STATIC / f"icon-{size}.png", media_type="image/png")
+
     @r.get("/dashboard/static/{name}")
     async def static(name: str):
         if not re.fullmatch(r"[a-z]+\.(js|css)", name) or not (STATIC / name).exists():
@@ -205,6 +220,33 @@ def build_router(get_booking) -> APIRouter:
             raise HTTPException(403, "Only the owner can turn bookings back on")
         store().set_setting("bookings_paused", paused, actor=user["email"])
         return {"bookings_paused": paused}
+
+    # ---------- phone notifications ----------
+    def notifier():
+        n = get_booking().notifier
+        if n is None:
+            raise HTTPException(503, "Notifications are not available")
+        return n
+
+    @r.get("/api/push/key")
+    async def push_key(user=Depends(current_user)):
+        return {"public_key": notifier().public_key(), "subscribed_devices": store().push_sub_count(user["email"])}
+
+    @r.post("/api/push/subscribe", dependencies=[Depends(csrf)])
+    async def push_subscribe(request: Request, user=Depends(current_user)):
+        try:
+            notifier().subscribe(await request.json(), user["email"])
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        store().audit(user["email"], "push:subscribe")
+        return {"ok": True}
+
+    @r.post("/api/push/test", dependencies=[Depends(csrf)])
+    async def push_test(user=Depends(current_user)):
+        if not store().push_sub_count(user["email"]):
+            raise HTTPException(400, "Turn on notifications on this phone first")
+        notifier().send("Test notification", "Notifications are working on this device.", "test", only_email=user["email"])
+        return {"ok": True}
 
     @r.get("/api/audit")
     async def audit(user=Depends(owner)):

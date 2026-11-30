@@ -51,6 +51,18 @@ class BookingService:
 
     def now(self): return datetime.now(ZoneInfo(self.salon['timezone']))
 
+    notifier=None   # set by the web app (app.notify.Notifier); None in plain tests
+
+    def notify(self,title,body,kind='info'):
+        if self.notifier is not None:
+            try: self.notifier.send(title,body,kind)
+            except Exception: pass
+
+    def alert(self,kind,message,dedupe=None,title=None):
+        """Dashboard alert + phone notification (only when the alert is new)."""
+        if self.store.add_alert(kind,message,dedupe):
+            self.notify(title or 'Salon receptionist alert',message,kind)
+
     def day_start_epoch(self):
         n=self.now(); return int(n.replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
 
@@ -166,7 +178,7 @@ def r_ok(results,techs,t):
 class CallTools:
     """One per call. Tokens are short lived, single use and scoped to this call."""
     def __init__(self,service):
-        self.b=service; self.offer=None; self.cache={}
+        self.b=service; self.offer=None; self.cache={}; self.last_request=None
 
     def catalog(self):
         return {'status':'ok','name':self.b.salon['name'],'timezone':self.b.salon['timezone'],
@@ -227,6 +239,8 @@ class CallTools:
             except Exception:
                 result={'status':'unknown','message':'Do not retry. Ask staff to verify Galaxy.'}
             self.b.store.finish_attempt(fingerprint,result)
+            if result.get('status') in ('requested','confirmed'):
+                self.last_request={'service':service,'technician':tech,'date':day,'time_local':start}
             return result
 
     async def execute(self,name,args,call_id):
