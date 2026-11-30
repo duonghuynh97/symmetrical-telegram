@@ -133,7 +133,9 @@ def test_staff_resolution_releases_soft_hold(env):
     run(t.confirm(run(t.prepare('builder-gel', 'gigi', day, '11:00', 'A', '2025550100'))['token'], True))
     assert '11:00' not in run(b.availability('builder-gel', 'gigi', day))['times']
     fp = b.store.open_requests()[0]['fingerprint']
-    assert b.store.resolve_request(fp, 'declined')
+    with pytest.raises(ValueError):
+        b.store.resolve_request(fp, 'declined')            # a reason is required
+    assert b.store.resolve_request(fp, 'declined', reason='customer_cancelled')
     assert b.store.open_requests() == []
     assert '11:00' in run(b.availability('builder-gel', 'gigi', day))['times']
     with pytest.raises(ValueError):
@@ -215,3 +217,39 @@ def test_config_requires_verified_salon_for_request_mode(monkeypatch):
     monkeypatch.setenv('BOOKING_BACKEND', 'galaxy_request')
     with pytest.raises(ValueError):
         Settings.load()
+
+
+def test_accuracy_report_from_staff_outcomes(env):
+    b, reader = env
+    day = weekday(b)
+    reader.times[('Lily', day)] = ['10:00', '12:00', '14:00']
+    fps = []
+    for i, tm in enumerate(['10:00', '12:00', '14:00']):
+        t = CallTools(b)
+        run(t.confirm(run(t.prepare('builder-gel', 'gigi', day, tm, f'C{i}', f'202555010{i}'))['token'], True))
+    fps = [r['fingerprint'] for r in b.store.open_requests()]
+    b.store.resolve_request(fps[0], 'entered', 'G-1')
+    b.store.resolve_request(fps[1], 'declined', reason='slot_taken')
+    rep = b.store.accuracy_report()
+    assert rep == {'entered': 1, 'slot_taken': 1, 'other_declined': 0, 'open': 1, 'availability_accuracy': 0.5}
+
+
+def test_staff_only_services_refused(env):
+    b, reader = env
+    b.salon['services']['custom'] = {'label': 'Custom Design', 'minutes': 15, 'ai_bookable': False}
+    b.salon['technicians']['gigi']['services'].append('custom')
+    with pytest.raises(Invalid):
+        run(b.availability('custom', 'gigi', weekday(b)))
+
+
+def test_prepare_reuses_recent_check_but_confirm_rechecks_live(env):
+    b, reader = env
+    day = weekday(b)
+    reader.times[('Lily', day)] = ['11:00']
+    run(b.find_openings('builder-gel', day, '11:00', technician='gigi'))
+    n = len(reader.calls)
+    t = CallTools(b)
+    offer = run(t.prepare('builder-gel', 'gigi', day, '11:00', 'A', '2025550100'))
+    assert offer['status'] == 'awaiting_confirmation' and len(reader.calls) == n      # reused (fast read-back)
+    run(t.confirm(offer['token'], True))
+    assert len(reader.calls) == n + 1                                                 # live re-check before request

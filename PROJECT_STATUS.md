@@ -23,7 +23,9 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | **Automatic booking via public form** | **Blocked: Google CAPTCHA on step 3** (must not be bypassed) | — |
 | **Booking REQUEST mode** (`BOOKING_BACKEND=galaxy_request`): live Galaxy times → read-back → caller "yes" → live re-check → request for staff | **Working** (owner decision 2026-11-30) | Simulated (14 tests) + live read-only end-to-end (request saved only to a temp DB) |
 | "No preference" search across every qualified technician + nearest alternatives (`find_openings`) | Working | Simulated + live read-only |
-| Staff commands: `python -m app.admin requests` / `resolve-request` | Working (dashboard later) | Simulated |
+| Staff commands: `python -m app.admin requests` / `resolve-request` / `accuracy` | Working (dashboard later) | Simulated |
+| Real Magic Nails config `config/salons.magicnails.json` (91 services from Galaxy, 66 AI-bookable, all 6 technicians do all services) | Done except **opening hours** | — |
+| Speed: shared browser + 6 parallel checks + read-back reuse | 6 technicians in 6.3–7.0 s; read-back instant; final re-check 5.0 s | Live, read-only |
 | Staff comparison with POS calendar (≥20 required) | **Sheet ready** (`data/pos_comparison.csv`), awaiting staff | — |
 | OpenAI Realtime voice over SIP | Code exists, **never connected** | Not tested live |
 | Phone number / carrier | Not chosen | — |
@@ -33,7 +35,7 @@ The owner's starter project (v0.1) is the base. It was imported unchanged (first
 | SMS | Not built (optional, later) | — |
 | Cloud deployment | Dockerfile only, not built/tested | — |
 
-Test totals: **49 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
+Test totals: **53 passed, 0 failed** (`python -m pytest -q`), all simulated or local fixture. None touch Galaxy, OpenAI or a carrier.
 The starter's browser test, previously blocked by browser policy on the original machine, now **passes** here.
 
 ## Key findings (Galaxy, 2026-11-30)
@@ -45,10 +47,14 @@ The starter's browser test, previously blocked by browser policy on the original
 - **Step 3 has a Google "I'm not a robot" CAPTCHA before Submit → the robot cannot book through the public form.**
 
 ## Blockers (owner action needed)
-1. **Staff comparison:** a staff member compares `data/pos_comparison.csv` rows against the POS calendar (≥20 rows, Y/N).
-2. **Booking path: decided:** request mode now; owner asks Galaxy whether the salon's own server may book (CAPTCHA exemption / partner access). Staff confirm no hold exists in POS for Lily, Thu 2027-01-14 10:30.
+1. ~~Staff comparison~~ Owner waived the 20 manual comparisons (2026-11-30). Replaced by built-in tracking: staff mark each
+   request "entered" or "declined: slot_taken" → `python -m app.admin accuracy`. Since staff enter every request into POS,
+   any wrong time is caught before a customer is confirmed.
+2. **Booking path: decided:** request mode. Owner says Galaxy support won't be able to help, so direct booking needs another
+   legitimate route: possible staff web login (owner to say whether one exists). The CAPTCHA is never bypassed. Staff confirm no hold exists in POS for Lily, Thu 2027-01-14 10:30.
 3. **Confirmed vs. request:** do online bookings land in POS as confirmed appointments or as requests?
-4. **Technician qualifications:** which of DAN, Jordan, KIM, Lily, Sally, THI do which services; which services the AI may book.
+4. ~~Technician qualifications~~ Owner: every technician does every service. **Opening hours still needed** (config stays verified=false).
+   Staff POS check for the validate-booking test: nothing was created (owner, 2026-11-30).
 5. GitHub push blocked: owner must connect GitHub / install the Claude GitHub App.
 6. Later: current phone carrier name, OpenAI account, test phone number budget.
 
@@ -85,3 +91,6 @@ The starter's browser test, previously blocked by browser policy on the original
 - 2026-11-30 (night): Owner chose "requests now + ask Galaxy". Built GalaxyRequestBackend (live read + request), soft holds for
   pending requests, find_openings across qualified technicians, admin request commands, AI instructions for "requested" (+14 tests, 49 pass).
   Live end-to-end read-only: find_openings 6 techs 13.0 s (over 10 s target → optimize: browser reuse / higher parallelism), prepare 5.6 s, confirm 5.7 s.
+- 2026-11-30 (night, later): Owner: no POS hold from validate test; skip manual comparisons; all techs do all services; Galaxy support
+  not an option. Built real Magic Nails config from Galaxy menu, ai_bookable rule, staff accuracy tracking, shared browser +
+  6 parallel checks + read-back reuse (live: 6 techs 6.3–7.0 s). +4 tests → 53 pass.

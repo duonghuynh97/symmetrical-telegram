@@ -93,18 +93,37 @@ class Store:
             r['details'] = json.loads(r.pop('result') or '{}')
         return rows
 
-    def resolve_request(self, fingerprint, outcome, reference=None):
-        """Staff action after handling a request in Galaxy POS: outcome 'entered' or 'declined'."""
+    REQUEST_REASONS = ('slot_taken', 'customer_cancelled', 'could_not_reach_customer', 'other')
+
+    def resolve_request(self, fingerprint, outcome, reference=None, reason=None):
+        """Staff action after handling a request in Galaxy POS: outcome 'entered' or 'declined'.
+        For 'declined', reason 'slot_taken' means Galaxy's website showed a time that was NOT really free;
+        that feeds the accuracy report."""
         if outcome not in ('entered', 'declined'):
             raise ValueError('outcome must be entered or declined')
+        if outcome == 'declined' and reason not in self.REQUEST_REASONS:
+            raise ValueError(f'reason must be one of {self.REQUEST_REASONS}')
         with self.db() as c:
             row = c.execute("SELECT result FROM attempts WHERE fingerprint=? AND status='requested'", (fingerprint,)).fetchone()
             if not row:
                 return False
             d = {**json.loads(row['result'] or '{}'), 'staff_outcome': outcome, 'galaxy_reference': reference,
-                 'resolved_at': int(time.time())}
+                 'decline_reason': reason, 'resolved_at': int(time.time())}
             c.execute('UPDATE attempts SET status=?, result=? WHERE fingerprint=?', (outcome, json.dumps(d), fingerprint))
             return True
+
+    def accuracy_report(self):
+        """How often the online availability matched the real POS calendar, judged by staff when entering requests."""
+        counts = {'entered': 0, 'slot_taken': 0, 'other_declined': 0, 'open': 0}
+        with self.db() as c:
+            for r in c.execute("SELECT status, result FROM attempts WHERE status IN ('requested','entered','declined')"):
+                if r['status'] == 'requested': counts['open'] += 1
+                elif r['status'] == 'entered': counts['entered'] += 1
+                elif json.loads(r['result'] or '{}').get('decline_reason') == 'slot_taken': counts['slot_taken'] += 1
+                else: counts['other_declined'] += 1
+        judged = counts['entered'] + counts['slot_taken']
+        counts['availability_accuracy'] = round(counts['entered'] / judged, 3) if judged else None
+        return counts
 
     def resolve_attempt(self, fingerprint, reference=None):
         # Manual operator action ONLY after inspecting Galaxy.

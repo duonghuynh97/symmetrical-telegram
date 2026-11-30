@@ -33,3 +33,7 @@
   staff resolution, spoofed 'confirmed' rejected, Any Technician never used, find_openings). Full suite **49 passed, 0 failed**.
 - Live READ-ONLY end-to-end against Galaxy (request stored only in a temporary local DB, nothing sent to Galaxy):
   find_openings(Gel Manicure, 2026-12-05, 11:00) over 6 technicians = 13.0 s; prepare = 5.6 s; confirm = 5.7 s.
+
+# Speed after browser reuse: 30 November 2026 (live, read-only)
+- find_openings over 6 technicians: 7.0 s (cold), 6.7 s and 6.3 s (warm). prepare: 0.0 s (reuses check). confirm: 5.0 s. Single check: 5.4 s.
+- Suite: **53 passed, 0 failed**.

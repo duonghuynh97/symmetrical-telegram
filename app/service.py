@@ -29,7 +29,9 @@ class BookingService:
     def __init__(self,settings,store=None,backend=None):
         self.s=settings; self.store=store or Store(settings.data_dir/'reception.sqlite3'); self.salon=settings.salon
         self.lock=asyncio.Lock()                 # serializes booking writes
-        self.read_sem=asyncio.Semaphore(3)       # bounded parallel availability checks (browser sessions)
+        import os as _os
+        self.read_sem=asyncio.Semaphore(int(_os.getenv('READ_PARALLELISM','6')))  # bounded parallel availability checks
+        self._avail_cache={}                     # (service,tech,day) -> (monotonic time, result)
         if backend is not None: self.backend=backend
         elif settings.backend=='demo': self.backend=DemoBackend(self.store,settings.salon_id,self.salon)
         elif settings.backend=='callback': self.backend=CallbackBackend()
@@ -37,7 +39,8 @@ class BookingService:
             import os
             from app.galaxy import GalaxyReader,GalaxySite
             reader=GalaxyReader(GalaxySite(self.salon['booking_url'],timezone=self.salon['timezone']),
-                                executable=settings.executable,proxy=os.getenv('HTTPS_PROXY') or os.getenv('https_proxy') or '')
+                                executable=settings.executable,proxy=os.getenv('HTTPS_PROXY') or os.getenv('https_proxy') or '',
+                                reuse_browser=True)
             self.backend=GalaxyRequestBackend(self.salon,reader)
         else:
             from app.browser import BrowserBackend
@@ -72,14 +75,25 @@ class BookingService:
         if not isinstance(service,str) or service not in self.salon['services']: raise Invalid('Unknown service; consult salon menu')
         if not isinstance(tech,str) or tech not in self.salon['technicians']: raise Invalid('Unknown technician')
         if service not in self.salon['technicians'][tech]['services']: raise Invalid('Technician does not offer that service')
+        if not self.salon['services'][service].get('ai_bookable',True): raise Invalid('This service must be booked by staff')
         if not isinstance(day,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day): raise Invalid('Date must be YYYY-MM-DD')
         try: d=date.fromisoformat(day)
         except ValueError: raise Invalid('Invalid date')
         if not self.now().date()<=d<=self.now().date()+timedelta(days=90): raise Invalid('Date must be within 90 days')
         return d
 
-    async def availability(self,service,tech,day):
+    async def availability(self,service,tech,day,max_age=0):
+        """Live availability. max_age>0 lets a very recent successful check be reused (used only before the
+        read-back; the final confirmation always re-checks Galaxy live)."""
         self.validate(service,tech,day)
+        if max_age:
+            hit=self._avail_cache.get((service,tech,day))
+            if hit and time.monotonic()-hit[0]<=max_age:
+                cached=dict(hit[1])
+                held=self.store.requested_intervals(self.slot_key(tech,day)); length=self.salon['services'][service]['minutes']
+                cached['times']=[t for t in cached['times'] if not any(minutes(t)<e and minutes(t)+length>b for b,e in held)
+                                 and (day!=self.now().date().isoformat() or t>self.now().strftime('%H:%M'))]
+                return cached
         hours=self.hours_for(day)
         if not hours:
             note=(self.salon.get('holiday_notes') or {}).get(day,'')
@@ -97,7 +111,9 @@ class BookingService:
             length=self.salon['services'][service]['minutes']
             held=self.store.requested_intervals(self.slot_key(tech,day))
             slots=[t for t in slots if not any(minutes(t)<e and minutes(t)+length>b for b,e in held)]
-            return {'status':'ok','source':self.s.backend,'service':service,'technician':tech,'date':day,'timezone':self.salon['timezone'],'times':sorted(set(slots))}
+            result={'status':'ok','source':self.s.backend,'service':service,'technician':tech,'date':day,'timezone':self.salon['timezone'],'times':sorted(set(slots))}
+            self._avail_cache[(service,tech,day)]=(time.monotonic(),result)
+            return result
         except Exception:
             return {'status':'not_ready','message':'Calendar unavailable; offer staff callback. Do not guess.'}
 
@@ -155,7 +171,7 @@ class CallTools:
     async def prepare(self,service,technician,date,time_local,customer_name,phone):
         self.offer=None
         name=clean_string(customer_name,80); number=phone_number(phone)
-        result=await self.b.availability(service,technician,date)
+        result=await self.b.availability(service,technician,date,max_age=120)
         if result['status']!='ok': return result
         if time_local not in result['times']: return {'status':'unavailable'}
         if not self.b.can_finalize: return {'status':'disabled','message':'Staff must finalize; no appointment has been booked.'}

@@ -73,7 +73,8 @@ class GalaxySite:
 
 class GalaxyReader:
     def __init__(self, site: GalaxySite, executable: str = "", proxy: str = "", headless: bool = True,
-                 _local_fixture: bool = False):
+                 _local_fixture: bool = False, reuse_browser: bool = False):
+        self.reuse_browser = reuse_browser   # keep one Chromium running (server/CLI); call close() when done
         u = urlsplit(site.url)
         if _local_fixture:  # tests only: a local replica of the Galaxy page structure
             if u.hostname not in ("127.0.0.1", "localhost"):
@@ -89,49 +90,88 @@ class GalaxyReader:
         self.write_log: list[dict] = []
 
     # ---------- browser session ----------
+    # ---------- browser session ----------
+    async def _browser(self):
+        """One shared Chromium per event loop; each check still gets its own fresh, isolated context."""
+        loop = asyncio.get_running_loop()
+        if getattr(self, "_loop", None) is not loop:
+            self._loop, self._launch_lock, self._br, self._pw = loop, asyncio.Lock(), None, None
+        async with self._launch_lock:
+            if self._br is None or not self._br.is_connected():
+                kw: dict = {"headless": self.headless}
+                if self.executable:
+                    kw["executable_path"] = self.executable
+                if self.proxy:
+                    kw["proxy"] = {"server": self.proxy}
+                self._pw = await async_playwright().start()
+                self._br = await self._pw.chromium.launch(**kw)
+        return self._br
+
+    async def close(self):
+        br, pw = getattr(self, "_br", None), getattr(self, "_pw", None)
+        self._br = None
+        try:
+            if br:
+                await br.close()
+        finally:
+            if pw:
+                await pw.stop()
+
     @asynccontextmanager
     async def page(self):
-        async with async_playwright() as pw:
+        if self.reuse_browser:
+            browser = await self._browser()
+        else:
             kw: dict = {"headless": self.headless}
             if self.executable:
                 kw["executable_path"] = self.executable
             if self.proxy:
                 kw["proxy"] = {"server": self.proxy}
-            browser = await pw.chromium.launch(**kw)
-            try:
-                ctx = await browser.new_context(service_workers="block", accept_downloads=False,
-                                                timezone_id=self.site.timezone, locale="en-US",
-                                                viewport={"width": 1280, "height": 900})
+            own_pw = await async_playwright().start()
+            browser = await own_pw.chromium.launch(**kw)
+        try:
+            async with self._session(browser) as page:
+                yield page
+        finally:
+            if not self.reuse_browser:
+                await browser.close()
+                await own_pw.stop()
 
-                async def route(r):
-                    req = r.request
-                    host = urlsplit(req.url).hostname or ""
-                    # Only approved Galaxy hosts; skip images/fonts/media for speed.
-                    if host not in self.site.allowed_hosts or req.resource_type in ("image", "media", "font"):
+    @asynccontextmanager
+    async def _session(self, browser):
+        ctx = await browser.new_context(service_workers="block", accept_downloads=False,
+                                        timezone_id=self.site.timezone, locale="en-US",
+                                        viewport={"width": 1280, "height": 900})
+        try:
+            async def route(r):
+                req = r.request
+                host = urlsplit(req.url).hostname or ""
+                # Only approved Galaxy hosts; skip images/fonts/media for speed.
+                if host not in self.site.allowed_hosts or req.resource_type in ("image", "media", "font"):
+                    await r.abort()
+                    return
+                if req.method not in ("GET", "HEAD", "OPTIONS"):
+                    path = urlsplit(req.url).path
+                    ok = path in self.allowed_write_paths
+                    if not ok and self.allow_once.get(path, 0) > 0:
+                        self.allow_once[path] -= 1
+                        ok = True
+                    self.write_log.append({"method": req.method, "path": path, "blocked": not ok})
+                    if not ok:
                         await r.abort()
                         return
-                    if req.method not in ("GET", "HEAD", "OPTIONS"):
-                        path = urlsplit(req.url).path
-                        ok = path in self.allowed_write_paths
-                        if not ok and self.allow_once.get(path, 0) > 0:
-                            self.allow_once[path] -= 1
-                            ok = True
-                        self.write_log.append({"method": req.method, "path": path, "blocked": not ok})
-                        if not ok:
-                            await r.abort()
-                            return
-                    await r.continue_()
+                await r.continue_()
 
-                await ctx.route("**/*", route)
-                page = await ctx.new_page()
-                page.on("popup", lambda p: asyncio.ensure_future(p.close()))
-                page.set_default_timeout(10000)
-                await page.goto(self.site.url, wait_until="domcontentloaded", timeout=30000)
-                await page.get_by_role("textbox", name="Service").wait_for(state="visible", timeout=20000)
-                self._check_origin(page)
-                yield page
-            finally:
-                await browser.close()
+            await ctx.route("**/*", route)
+            page = await ctx.new_page()
+            page.on("popup", lambda p: asyncio.ensure_future(p.close()))
+            page.set_default_timeout(10000)
+            await page.goto(self.site.url, wait_until="domcontentloaded", timeout=30000)
+            await page.get_by_role("textbox", name="Service").wait_for(state="visible", timeout=20000)
+            self._check_origin(page)
+            yield page
+        finally:
+            await ctx.close()   # cookies/storage never shared between checks
 
     def _check_origin(self, page):
         if origin(page.url) != origin(self.site.url):

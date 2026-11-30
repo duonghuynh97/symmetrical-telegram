@@ -25,7 +25,7 @@ DEFAULT_URL = "https://booking.galaxyaccess.us/magicnails"
 
 def reader(url: str) -> GalaxyReader:
     return GalaxyReader(GalaxySite(url), executable=os.getenv("BROWSER_EXECUTABLE", ""),
-                        proxy=os.getenv("HTTPS_PROXY") or os.getenv("https_proxy") or "")
+                        proxy=os.getenv("HTTPS_PROXY") or os.getenv("https_proxy") or "", reuse_browser=True)
 
 
 def log(entry: dict) -> None:
@@ -97,6 +97,7 @@ async def main() -> None:
                       f"{len(res.times):>3} times {res.times[:3]}..{res.times[-2:] if res.times else ''} {res.message[:80]}", flush=True)
                 return res
         await asyncio.gather(*(one(*j) for j in jobs))
+    await r.close()
 
 
 if __name__ == "__main__":

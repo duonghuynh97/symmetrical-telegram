@@ -230,3 +230,25 @@ def test_reader_blocks_unknown_write_requests(galaxy_replica):
     r = run(reader.available("Gel Manicure", "Lily", day))
     assert r.status == "error" and st["slot_requests"] == 0
     assert reader.write_log and all(w["blocked"] for w in reader.write_log)
+
+
+def test_browser_reuse_isolated_sessions(galaxy_replica):
+    """One shared browser, several checks (sequential and parallel), then a clean shutdown."""
+    reader, st = galaxy_replica
+    reader.reuse_browser = True
+    day = winter_day()
+    st["times"][("Lily", day.isoformat())] = ["10:00 AM"]
+    st["times"][("DAN", day.isoformat())] = ["11:00 AM"]
+
+    async def scenario():
+        try:
+            a = await reader.available("Gel Manicure", "Lily", day)
+            b, c = await asyncio.gather(reader.available("Gel Manicure", "DAN", day),
+                                        reader.available("Gel Manicure", "Lily", day))
+            first_browser = reader._br
+            d = await reader.available("Gel Manicure", "DAN", day)
+            return a, b, c, d, first_browser is reader._br
+        finally:
+            await reader.close()
+    a, b, c, d, same = run(scenario())
+    assert [x.times for x in (a, b, c, d)] == [["10:00"], ["11:00"], ["10:00"], ["11:00"]] and same

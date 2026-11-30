@@ -17,6 +17,9 @@ def create_app(settings=None):
         yield
         for task in app.state.tasks: task.cancel()
         await asyncio.gather(*app.state.tasks,return_exceptions=True)
+        reader=getattr(app.state.booking.backend,'reader',None)
+        if reader is not None and hasattr(reader,'close'):
+            await reader.close()
 
     app=FastAPI(title='Salon Receptionist',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
     @app.get('/healthz')
