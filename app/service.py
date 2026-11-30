@@ -41,6 +41,14 @@ class BookingService:
 
     def now(self): return datetime.now(ZoneInfo(self.salon['timezone']))
 
+    def hours_for(self,day):
+        """Opening hours [open, close] for a YYYY-MM-DD date, or None when closed.
+        Holiday entries override the weekly schedule: null = closed, [open, close] = special hours."""
+        holidays=self.salon.get('holidays',{})
+        if day in holidays:
+            return holidays[day] or None
+        return self.salon['hours'].get(str(date.fromisoformat(day).weekday())) or None
+
     def validate(self,service,tech,day):
         if not isinstance(service,str) or service not in self.salon['services']: raise Invalid('Unknown service; consult salon menu')
         if not isinstance(tech,str) or tech not in self.salon['technicians']: raise Invalid('Unknown technician')
@@ -53,6 +61,10 @@ class BookingService:
 
     async def availability(self,service,tech,day):
         self.validate(service,tech,day)
+        hours=self.hours_for(day)
+        if not hours:
+            note=(self.salon.get('holiday_notes') or {}).get(day,'')
+            return {'status':'closed','date':day,'note':note,'message':'The salon is closed that day. Offer another date. Do not guess.'}
         try:
             async with self.lock:
                 slots=await asyncio.wait_for(self.backend.available(service,tech,day),timeout=25)
@@ -60,6 +72,8 @@ class BookingService:
                 raise ValueError('Bad slots')
             now=self.now()
             if day==now.date().isoformat(): slots=[t for t in slots if t>now.strftime('%H:%M')]
+            # Galaxy is the source of truth; this filter can only REMOVE times outside opening hours.
+            slots=[t for t in slots if hours[0]<=t<hours[1]]
             return {'status':'ok','source':self.s.backend,'service':service,'technician':tech,'date':day,'timezone':self.salon['timezone'],'times':sorted(set(slots))}
         except Exception:
             return {'status':'not_ready','message':'Calendar unavailable; offer staff callback. Do not guess.'}
@@ -76,6 +90,7 @@ class CallTools:
     def catalog(self):
         return {'status':'ok','name':self.b.salon['name'],'timezone':self.b.salon['timezone'],
                 'today':self.b.now().date().isoformat(),'hours_by_weekday_0_monday':self.b.salon['hours'],
+                'holidays':self.b.salon.get('holidays',{}),'holiday_notes':self.b.salon.get('holiday_notes',{}),
                 'services':self.b.salon['services'],'technicians':self.b.salon['technicians'],
                 'booking_enabled':self.b.s.live or self.b.s.backend=='demo', 'source':self.b.s.backend}
 

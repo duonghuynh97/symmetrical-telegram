@@ -1,0 +1,57 @@
+# CLAUDE.md — persistent project rules
+
+AI telephone receptionist for **Magic Nails (Dumfries, VA)** first, then **V Nails Boutique (Woodbridge, VA)**.
+Owner is a salon owner, not a programmer: explain in plain English, do the technical work yourself.
+
+Read `PROJECT_STATUS.md` first (current phase, blockers, next steps). The original implementation
+brief is `CLAUDE_CODE_HANDOFF.md`; deployment details are in `docs/DEPLOYMENT.md`.
+
+## Non-negotiable rules
+1. **Galaxy POS is the only appointment calendar.** No API exists (Galaxy confirmed). Integrate only through
+   the authorized public booking website with Playwright. Never build a separate calendar that could double-book.
+2. **Never invent** prices, services, technicians, qualifications, availability or booking references.
+   Never invent Galaxy selectors: map them from the real site (`python -m app.galaxy_inspect`) and document in
+   `docs/GALAXY_UI_MAP.md`.
+3. **No unofficial/private APIs, no CAPTCHA/MFA bypass, no bot-detection evasion**, no access-control circumvention.
+4. **No real appointment, purchase, phone-number change or live-system change without the owner's explicit approval**
+   in the current conversation. Never use real customers as test subjects.
+5. **A booking is only "confirmed" with trustworthy evidence from Galaxy.** A request/pending page is "pending".
+   Any error/timeout after the submit click = `unknown`: never retry automatically; alert staff to reconcile.
+6. **Explicit caller confirmation** after an exact read-back is required, enforced by the server (turn gate +
+   single-use, call-scoped, expiring token), not just by the AI prompt. Any change → read back and confirm again.
+7. **Privacy:** no call recording or transcript storage by default; no customer data in logs, screenshots, traces
+   or test fixtures; no card numbers ever; never reveal one customer's data to another caller.
+8. **Secrets** only in `.env` / secrets manager. Never commit `.env`. Keep `.env.example` current.
+9. **Tests:** never delete or weaken a legitimate test to make it pass; fix the cause. Always label results as
+   *simulated*, *local fixture* or *live*. Never claim something was tested when it was not.
+10. Do not use ElevenLabs/ElevenAgents or a third-party AI-receptionist subscription.
+
+## Safe defaults (keep them)
+`BOOKING_BACKEND=demo`, `LIVE_BOOKINGS=false`, `ENABLE_PHONE=false`. The demo backend is refused when the phone
+is enabled. Live booking requires the browser backend with an owner-approved profile.
+
+## Commands
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q                 # all simulated/local-fixture tests
+python -m app.demo                  # simulated booking, no external calls
+python -m app.galaxy_inspect --url URL [--steps steps.json] [--headed]   # READ-ONLY site mapping
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+In the cloud dev container, Chromium is at `/opt/pw-browsers/chromium` (tests pick it up automatically).
+
+## Code map
+- `app/service.py` booking rules, validation, hours/holidays, draft→confirm tokens, idempotent submit
+- `app/phone.py` OpenAI Realtime SIP sideband, tool schemas, caller "yes" turn gate, transfer
+- `app/browser.py` generic Playwright adapter (NOT yet mapped to real Galaxy)
+- `app/galaxy_inspect.py` read-only site inspector (never types, refuses final-action clicks)
+- `app/store.py` SQLite: attempts (idempotency), calls, callbacks
+- `app/backends.py` demo calendar + callback-only backend
+
+## Environment notes
+- The cloud container's network blocks everything except package registries. `platform.openai.com`,
+  `developers.openai.com` and the Galaxy booking host must be allowed (with owner approval) before
+  verifying OpenAI docs or inspecting Galaxy.
+- OpenAI API details in `app/phone.py` (endpoints, event names, model `gpt-realtime-2.1`, voice `marin`)
+  are UNVERIFIED against live docs until that access exists.
+- Keep one uvicorn worker while state is in SQLite + in-process locks.

@@ -14,8 +14,14 @@ class DemoBackend:
     def __init__(self, store, sid, salon):
         self.store,self.sid,self.salon=store,sid,salon
 
+    def hours(self, day):
+        holidays=self.salon.get('holidays',{})
+        if day in holidays:
+            return holidays[day]
+        return self.salon['hours'].get(str(datetime.fromisoformat(day).weekday()))
+
     async def available(self, service, tech, day):
-        hours = self.salon['hours'].get(str(datetime.fromisoformat(day).weekday()))
+        hours = self.hours(day)
         if not hours:
             return []
         length=self.salon['services'][service]['minutes']
